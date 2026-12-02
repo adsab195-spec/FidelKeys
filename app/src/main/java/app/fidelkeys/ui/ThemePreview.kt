@@ -31,7 +31,7 @@ private val SAMPLE = listOf(
 fun MiniKeyboardPreview(spec: KeyboardThemeSpec, modifier: Modifier = Modifier, selected: Boolean = false) {
     val theme = remember(spec.id) { ResolvedTheme(spec) }
     val keyShape = when (spec.shape) {
-        KeyShape.ROUNDED -> RoundedCornerShape(3.dp)
+        KeyShape.ROUNDED -> RoundedCornerShape(5.dp)
         KeyShape.PILL -> CircleShape
         KeyShape.FLAT -> RoundedCornerShape(1.dp)
     }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -27,7 +28,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -67,7 +67,8 @@ class KeyboardCallbacks(
     val onClearClips: () -> Unit,
 )
 
-internal val BAR_H = 38.dp
+internal val BAR_H = 44.dp
+internal const val BASE_KEY_DP = 54f
 
 @Composable
 fun KeyboardRoot(
@@ -78,7 +79,7 @@ fun KeyboardRoot(
     recents: List<String>,
     cb: KeyboardCallbacks,
 ) {
-    val keyH = (46f * settings.keyHeightScale).dp
+    val keyH = (BASE_KEY_DP * settings.keyHeightScale).dp
     val body: @Composable (Modifier) -> Unit = { m ->
         KeyboardBody(m, state, settings, theme, keyH, clips, recents, cb)
     }
@@ -108,7 +109,7 @@ private fun OneHandRail(modifier: Modifier, theme: ResolvedTheme, cb: KeyboardCa
 @Composable
 private fun RailButton(glyph: String, theme: ResolvedTheme, onTap: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(56.dp).background(theme.key, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+        Modifier.fillMaxWidth().height(56.dp).background(theme.key, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
             .clickable { onTap() },
         contentAlignment = Alignment.Center,
     ) { Label(glyph, theme.text, 22.sp) }
@@ -125,7 +126,7 @@ private fun KeyboardBody(
     recents: List<String>,
     cb: KeyboardCallbacks,
 ) {
-    Column(modifier.padding(horizontal = 3.dp).padding(top = 3.dp, bottom = 6.dp)) {
+    Column(modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp)) {
         when (state.layer) {
             Layer.AMHARIC, Layer.ENGLISH -> {
                 if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, cb)
@@ -150,7 +151,7 @@ private fun KeyboardBody(
 
 @Composable
 private fun Toolbar(theme: ResolvedTheme, cb: KeyboardCallbacks) {
-    Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(BAR_H).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         ToolbarButton("⚙", theme) { cb.onOpenApp("SETTINGS") }
         ToolbarButton("🎨", theme) { cb.onOpenApp("THEMES") }
         ToolbarButton("📋", theme) { cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
@@ -162,7 +163,9 @@ private fun Toolbar(theme: ResolvedTheme, cb: KeyboardCallbacks) {
 @Composable
 private fun RowScope.ToolbarButton(glyph: String, theme: ResolvedTheme, onTap: () -> Unit) {
     Box(
-        Modifier.weight(1f).fillMaxSize().clickable { onTap() },
+        Modifier.weight(1f).fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp)
+            .background(theme.keyFunction.copy(alpha = theme.keyFunction.alpha * 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .clickable { onTap() },
         contentAlignment = Alignment.Center,
     ) { Label(glyph, theme.text, 19.sp) }
 }
@@ -171,10 +174,16 @@ private fun RowScope.ToolbarButton(glyph: String, theme: ResolvedTheme, onTap: (
 private fun SuggestionBar(items: List<String>, theme: ResolvedTheme, cb: KeyboardCallbacks) {
     Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
         items.forEachIndexed { i, w ->
+            if (i > 0) Box(Modifier.width(1.dp).height(20.dp).background(theme.hint.copy(alpha = 0.35f)))
             Box(
                 Modifier.weight(1f).fillMaxSize().clickable { cb.onSuggestion(w) },
                 contentAlignment = Alignment.Center,
-            ) { Label(w, if (i == 0) theme.text else theme.text.copy(alpha = 0.85f), 17.sp, maxLines = 1) }
+            ) {
+                Label(
+                    w, if (i == 0) theme.text else theme.text.copy(alpha = 0.8f), 18.sp, maxLines = 1,
+                    weight = if (i == 0) FontWeight.Medium else FontWeight.Normal,
+                )
+            }
         }
     }
 }
@@ -242,7 +251,7 @@ private fun RowScope.KeyButton(
 
     // Language / back keys show the layer you will jump to.
     val label = when (def.id) {
-        "abc" -> if (state.letterLayer == Layer.AMHARIC) "አ" else "ABC"
+        "abc" -> if (state.letterLayer == Layer.AMHARIC) "ሀለ" else "ABC"
         else -> def.labelFor(state)
     }
 
@@ -259,18 +268,19 @@ private fun RowScope.KeyButton(
     }
 
     Box(
-        Modifier.weight(def.weight).height(keyH).padding(horizontal = 2.dp, vertical = 3.dp)
-            .drawBehind {
-                val c = if (pressed.value) theme.keyPressed else fill
-                with(theme) { drawRoundRect(c, cornerRadius = corner()) }
-            }
+        Modifier.weight(def.weight).height(keyH).padding(horizontal = 2.5.dp, vertical = 3.5.dp)
+            .drawBehind { with(theme) { drawKey(fill, pressed.value) } }
             .then(input),
         contentAlignment = Alignment.Center,
     ) {
         val big = def.kind == KeyKind.LETTER && label.length <= 2
-        Label(label, if (def.kind == KeyKind.SPACE) theme.hint else textColor, if (big) 21.sp else 14.sp)
+        Label(
+            label, if (def.kind == KeyKind.SPACE) theme.hint else textColor,
+            if (big) 23.sp else if (def.kind == KeyKind.SPACE) 14.sp else 16.sp,
+            weight = if (big) FontWeight.Medium else FontWeight.Normal,
+        )
         def.hint?.let {
-            Label(it, theme.hint, 10.sp, Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 4.dp))
+            Label(it, theme.hint, 10.sp, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 6.dp))
         }
     }
 }
@@ -285,11 +295,8 @@ private fun RowScope.SmallKey(
     val curTap by rememberUpdatedState(onTap)
     val fill = if (active) theme.accent else theme.keyFunction
     Box(
-        Modifier.weight(1f).fillMaxSize().padding(horizontal = 2.dp, vertical = 3.dp)
-            .drawBehind {
-                val c = if (pressed.value) theme.keyPressed else fill
-                with(theme) { drawRoundRect(c, cornerRadius = corner()) }
-            }
+        Modifier.weight(1f).fillMaxSize().padding(horizontal = 2.5.dp, vertical = 4.dp)
+            .drawBehind { with(theme) { drawKey(fill, pressed.value) } }
             .pointerInput(Unit) { tapGesture(pressed, { curCb }, onTap = { curTap() }, onLong = null) },
         contentAlignment = Alignment.Center,
     ) { Label(label, if (active) theme.accentText else theme.text, fontSize, maxLines = 1) }
@@ -301,11 +308,12 @@ internal fun BoxScope.PanelLabel(text: String, color: Color) = Label(text, color
 @Composable
 internal fun Label(
     text: String, color: Color, size: TextUnit, modifier: Modifier = Modifier, maxLines: Int = 1,
+    weight: FontWeight = FontWeight.Normal,
 ) {
     BasicText(
         text,
         modifier,
-        style = TextStyle(color = color, fontSize = size, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center),
+        style = TextStyle(color = color, fontSize = size, fontWeight = weight, textAlign = TextAlign.Center),
         maxLines = maxLines,
     )
 }
@@ -349,7 +357,7 @@ private suspend fun PointerInputScope.backspaceGesture(pressed: MutableState<Boo
             }
             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
             if (!ch.pressed) break
-            val dx = ch.positionChange().x
+            val dx = ch.position.x - ch.previousPosition.x
             if (dx != 0f) {
                 acc += dx
                 if (acc <= -stepPx) {
@@ -382,7 +390,7 @@ private suspend fun PointerInputScope.spaceGesture(
             val ev = awaitPointerEvent()
             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
             if (!ch.pressed) break
-            val dx = ch.positionChange().x
+            val dx = ch.position.x - ch.previousPosition.x
             total += dx
             if (!dragged && abs(total) > viewConfiguration.touchSlop) dragged = true
             if (dragged) {

@@ -47,7 +47,7 @@ internal fun EmojiPanel(
         tabs.forEachIndexed { i, t ->
             Box(
                 Modifier.weight(1f).fillMaxSize()
-                    .background(if (i == safeTab) theme.keyFunction else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(8.dp))
+                    .background(if (i == safeTab) theme.keyFunction else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(50))
                     .clickable { tab = i },
                 contentAlignment = Alignment.Center,
             ) { Label(t.first, theme.text, 19.sp) }
@@ -58,7 +58,7 @@ internal fun EmojiPanel(
         modifier = Modifier.fillMaxWidth().height(keyH * 3 + BAR_H),
     ) {
         items(tabs[safeTab].second) { e ->
-            Box(Modifier.height(44.dp).clickable { cb.onEmoji(e) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.height(46.dp).clickable { cb.onEmoji(e) }, contentAlignment = Alignment.Center) {
                 Label(e, theme.text, 25.sp)
             }
         }
@@ -86,7 +86,7 @@ internal fun ClipboardPanel(
                 items(clips, key = { it }) { c ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 2.dp, horizontal = 2.dp)
-                            .background(theme.key, RoundedCornerShape(10.dp))
+                            .background(theme.key, RoundedCornerShape(16.dp))
                             .clickable { cb.onText(c) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -112,7 +112,7 @@ private fun PanelBottomBar(
     onBackspace: (() -> Unit)?,
 ) {
     Row(Modifier.fillMaxWidth().height(keyH)) {
-        PanelButton(if (state.letterLayer == Layer.AMHARIC) "አ" else "ABC", theme, Modifier.weight(1.5f)) {
+        PanelButton(if (state.letterLayer == Layer.AMHARIC) "ሀለ" else "ABC", theme, Modifier.weight(1.5f)) {
             cb.onKey(KeyAction.BackToLetters)
         }
         PanelButton("?12", theme, Modifier.weight(1.5f)) { cb.onKey(KeyAction.ToLayer(Layer.SYMBOLS)) }
@@ -124,8 +124,8 @@ private fun PanelBottomBar(
 @Composable
 private fun PanelButton(label: String, theme: ResolvedTheme, modifier: Modifier, onTap: () -> Unit) {
     Box(
-        modifier.fillMaxSize().padding(2.dp, 3.dp)
-            .background(theme.keyFunction, RoundedCornerShape(10.dp))
+        modifier.fillMaxSize().padding(2.5.dp, 3.5.dp)
+            .background(theme.keyFunction, RoundedCornerShape(14.dp))
             .clickable { onTap() },
         contentAlignment = Alignment.Center,
     ) { Label(label, theme.text, 15.sp) }

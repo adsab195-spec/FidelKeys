@@ -1,3 +1,9 @@
 <resources>
-    <style name="Theme.FidelKeys" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.FidelKeys" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Matches the Compose surface so no white strip shows below content / above the keyboard. -->
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:colorBackground">@color/window_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

@@ -9,7 +9,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -54,7 +58,7 @@ enum class AppTab { SETUP, THEMES, SETTINGS }
 @Composable
 fun AppRoot(initial: AppTab) {
     var tab by remember(initial) { mutableIntStateOf(initial.ordinal) }
-    Column(Modifier.padding(top = 24.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         TabRow(selectedTabIndex = tab) {
             listOf("Setup", "Themes", "Settings").forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
@@ -166,7 +170,7 @@ private fun SettingsScreen() {
     val s = SettingsStore.settings
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Key height  ${(s.keyHeightScale * 100).toInt()}%")
-        Slider(s.keyHeightScale, { v -> SettingsStore.update { copy(keyHeightScale = v) } }, valueRange = 0.8f..1.3f)
+        Slider(s.keyHeightScale, { v -> SettingsStore.update { copy(keyHeightScale = v) } }, valueRange = 0.8f..1.4f)
 
         Text("Haptic feedback")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
