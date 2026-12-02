@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -48,7 +49,6 @@ import app.fidelkeys.core.SpaceMode
 import app.fidelkeys.core.Fidel
 import app.fidelkeys.core.labelFor
 import kotlin.math.abs
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Everything the UI can ask the host (IME service) to do. */
 class KeyboardCallbacks(

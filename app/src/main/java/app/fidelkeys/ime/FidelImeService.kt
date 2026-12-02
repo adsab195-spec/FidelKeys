@@ -23,12 +23,12 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.ViewTreeLifecycleOwner
-import androidx.lifecycle.ViewTreeViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.ViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.fidelkeys.ClipboardHistory
 import app.fidelkeys.Engine
 import app.fidelkeys.MainActivity
@@ -94,9 +94,9 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     override fun onCreateInputView(): View {
         val decor = window.window!!.decorView
-        ViewTreeLifecycleOwner.set(decor, this)
-        ViewTreeViewModelStoreOwner.set(decor, this)
-        ViewTreeSavedStateRegistryOwner.set(decor, this)
+        decor.setViewTreeLifecycleOwner(this)
+        decor.setViewTreeViewModelStoreOwner(this)
+        decor.setViewTreeSavedStateRegistryOwner(this)
         return ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
