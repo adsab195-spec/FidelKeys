@@ -112,7 +112,7 @@ object Layouts {
             fn("bksp", "⌫", KeyAction.Backspace, 1.5f),
         listOf(
             fn("sym", "?12", KeyAction.ToLayer(Layer.SYMBOLS), 1.3f),
-            fn("lang", "አ", KeyAction.ToggleLanguage, 1.1f),
+            fn("lang", "ሀለ", KeyAction.ToggleLanguage, 1.1f),
             txt(","),
             KeyDef(KeyAction.Space, "English", 4f, KeyKind.SPACE, id = "space"),
             txt("."),
@@ -131,7 +131,7 @@ object Layouts {
             l + digitCols[r].map { txt(it) } + right[r]
         } + listOf(
             listOf(
-                fn("abc", "አ", KeyAction.BackToLetters),
+                fn("abc", "ሀለ", KeyAction.BackToLetters),
                 txt("\""),
                 KeyDef(KeyAction.Space, "", 3f, KeyKind.SPACE, id = "space"),
                 txt(","), txt("0"), txt("."),

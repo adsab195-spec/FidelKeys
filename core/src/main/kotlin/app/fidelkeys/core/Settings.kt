@@ -6,7 +6,7 @@ enum class OneHanded { OFF, LEFT, RIGHT }
 data class KeyboardSettings(
     val themeId: String = "round_dark",
     val installedThemes: Set<String> = ThemeCatalog.defaultInstalled,
-    /** 0.8 .. 1.3 */
+    /** 0.8 .. 1.4 (multiplies the 54dp base key height) */
     val keyHeightScale: Float = 1f,
     /** 0 off, 1 light (system tap), 2 strong */
     val haptic: Int = 1,
