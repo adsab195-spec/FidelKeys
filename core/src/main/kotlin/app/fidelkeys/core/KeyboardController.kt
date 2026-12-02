@@ -1,0 +1,248 @@
+package app.fidelkeys.core
+
+/** Everything the controller needs from the host editor. The Android IME implements this. */
+interface TextSink {
+    fun commit(text: String)
+    /** Delete `count` UTF-16 chars before the cursor (programmatic edits). */
+    fun deleteBefore(count: Int)
+    /** User-level backspace: deletes the selection, or one character. */
+    fun backspace()
+    fun textBefore(max: Int): String
+    fun sendEnter()
+    fun moveCursor(delta: Int)
+}
+
+/**
+ * The typing brain: layers, shift, fidel->vowel morphing, double-space period,
+ * autocorrect (+undo on backspace), suggestions and learning.
+ * Platform independent and fully unit-tested.
+ */
+class KeyboardController(
+    private val sink: TextSink,
+    private val predictor: Predictor,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+) {
+    var autocorrect = true
+    var suggestionsEnabled = true
+    var learningEnabled = true
+
+    var state = KeyboardState()
+        private set
+    var onStateChanged: (KeyboardState) -> Unit = {}
+
+    private var lastSpaceAt = 0L
+    private var lastShiftAt = 0L
+    private var undo: Undo? = null
+    private class Undo(val original: String, val corrected: String, val separator: String)
+
+    private fun set(s: KeyboardState) {
+        if (s != state) { state = s; onStateChanged(s) }
+    }
+
+    // ---- public entry points ------------------------------------------------
+
+    fun onKey(a: KeyAction) {
+        when (a) {
+            is KeyAction.Syllable -> typeSyllable(a.base)
+            is KeyAction.Text -> typeText(a.text)
+            KeyAction.Backspace -> backspace()
+            KeyAction.Space -> space()
+            KeyAction.Enter -> { undo = null; finishWord("\n"); sink.sendEnter(); afterEdit() }
+            KeyAction.Shift -> toggleShift()
+            is KeyAction.ToLayer -> setLayer(a.layer)
+            KeyAction.BackToLetters -> setLayer(state.letterLayer)
+            KeyAction.ToggleLanguage -> setLayer(if (state.letterLayer == Layer.AMHARIC) Layer.ENGLISH else Layer.AMHARIC)
+            KeyAction.ToggleSymbolPage -> set(state.copy(symbolPage = 1 - state.symbolPage))
+            KeyAction.ToggleDigits -> set(state.copy(ethiopicDigits = !state.ethiopicDigits))
+            KeyAction.ConvertNumeral -> convertNumeral()
+            KeyAction.None -> Unit
+        }
+    }
+
+    /** Paste / emoji / clipboard snippet. */
+    fun commitText(text: String) {
+        undo = null; lastSpaceAt = 0
+        sink.commit(text)
+        afterEdit()
+    }
+
+    fun moveCursor(delta: Int) = sink.moveCursor(delta)
+
+    fun setEthiopicDigits(on: Boolean) = set(state.copy(ethiopicDigits = on))
+
+    fun onStartInput() {
+        undo = null; lastSpaceAt = 0
+        set(autoShift(state.copy(pendingBase = null, showLabiovelars = false)))
+        refreshSuggestions()
+    }
+
+    /** Call when the host reports a selection change (cursor moved, field switched...). */
+    fun onSelectionChanged() {
+        val p = state.pendingBase
+        if (p != null && sink.textBefore(1) != p.toString()) set(state.copy(pendingBase = null, showLabiovelars = false))
+        refreshSuggestions()
+    }
+
+    fun onVowelPicked(ch: Char) {
+        val base = state.pendingBase ?: return
+        if (ch != base) {
+            if (sink.textBefore(1) != base.toString()) { set(state.copy(pendingBase = null)); return }
+            sink.deleteBefore(1)
+            sink.commit(ch.toString())
+        }
+        set(state.copy(pendingBase = null, showLabiovelars = false))
+        refreshSuggestions()
+    }
+
+    fun toggleLabiovelars() {
+        if (state.pendingBase != null) set(state.copy(showLabiovelars = !state.showLabiovelars))
+    }
+
+    fun onSuggestionPicked(word: String) {
+        val (typed, prev) = splitContext(sink.textBefore(60))
+        if (typed.isNotEmpty()) sink.deleteBefore(typed.length)
+        sink.commit("$word ")
+        if (learningEnabled) predictor.learn(state.language, word, prev)
+        undo = null; lastSpaceAt = 0
+        afterEdit()
+    }
+
+    fun refreshSuggestions() {
+        if (!suggestionsEnabled) { set(state.copy(suggestions = emptyList())); return }
+        val (word, prev) = splitContext(sink.textBefore(60))
+        val lang = state.language
+        val list = if (word.isEmpty()) predictor.nextWords(lang, prev, 5)
+        else (listOf(word) + predictor.suggest(lang, word, prev, 5).filter { it != word }).take(5)
+        set(state.copy(suggestions = list))
+    }
+
+    // ---- internals ----------------------------------------------------------
+
+    private fun typeSyllable(base: Char) {
+        undo = null; lastSpaceAt = 0
+        sink.commit(base.toString())
+        set(state.copy(pendingBase = base, showLabiovelars = false))
+        refreshSuggestions()
+    }
+
+    private fun typeText(raw: String) {
+        undo = null
+        var t = raw
+        if (state.ethiopicDigits && raw.length == 1 && raw[0] in '1'..'9') t = EthiopicNumerals.digit(raw[0] - '0').toString()
+        if (state.layer == Layer.ENGLISH && state.shift != ShiftState.OFF && t.length == 1 && t[0].isLetter()) t = t.uppercase()
+        if (isSeparator(t)) finishWord(t)
+        sink.commit(t)
+        lastSpaceAt = 0
+        var s = state
+        if (s.layer == Layer.ENGLISH && s.shift == ShiftState.ONCE) s = s.copy(shift = ShiftState.OFF)
+        set(s)
+        afterEdit()
+    }
+
+    private fun space() {
+        val now = clock()
+        if (lastSpaceAt != 0L && now - lastSpaceAt < 500) {
+            val before = sink.textBefore(2)
+            if (before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
+                sink.deleteBefore(1)
+                sink.commit(if (state.language == Lang.AM) "። " else ". ")
+                lastSpaceAt = 0; undo = null
+                afterEdit(); return
+            }
+        }
+        undo = null
+        finishWord(" ")
+        sink.commit(" ")
+        lastSpaceAt = now
+        afterEdit()
+    }
+
+    private fun backspace() {
+        val u = undo; undo = null; lastSpaceAt = 0
+        if (u != null) {
+            val tail = u.corrected + u.separator
+            if (sink.textBefore(tail.length) == tail) {
+                sink.deleteBefore(tail.length)
+                sink.commit(u.original)
+                afterEdit(); return
+            }
+        }
+        sink.backspace()
+        afterEdit()
+    }
+
+    /** Called right before a separator is committed: autocorrect or learn the word just finished. */
+    private fun finishWord(sep: String) {
+        val (word, prev) = splitContext(sink.textBefore(60))
+        if (word.isEmpty()) return
+        val lang = state.language
+        if (autocorrect && lang == Lang.EN) {
+            val fix = predictor.autocorrect(Lang.EN, word)
+            if (fix != null) {
+                sink.deleteBefore(word.length)
+                sink.commit(fix)
+                undo = Undo(word, fix, sep)
+                return
+            }
+        }
+        if (learningEnabled) predictor.learn(lang, word, prev)
+    }
+
+    private fun toggleShift() {
+        val now = clock()
+        val next = when (state.shift) {
+            ShiftState.OFF -> ShiftState.ONCE
+            ShiftState.ONCE -> if (now - lastShiftAt < 400) ShiftState.LOCKED else ShiftState.OFF
+            ShiftState.LOCKED -> ShiftState.OFF
+        }
+        lastShiftAt = now
+        set(state.copy(shift = next))
+    }
+
+    private fun setLayer(layer: Layer) {
+        var s = state.copy(layer = layer, pendingBase = null, showLabiovelars = false)
+        if (layer == Layer.AMHARIC || layer == Layer.ENGLISH) s = s.copy(letterLayer = layer)
+        set(autoShift(s))
+        refreshSuggestions()
+    }
+
+    private fun convertNumeral() {
+        val digits = sink.textBefore(12).takeLastWhile { it in '0'..'9' }
+        if (digits.isEmpty() || digits.length > 6) return
+        sink.deleteBefore(digits.length)
+        sink.commit(EthiopicNumerals.fromInt(digits.toInt()))
+        afterEdit()
+    }
+
+    private fun afterEdit() {
+        set(autoShift(state.copy(pendingBase = null, showLabiovelars = false)))
+        refreshSuggestions()
+    }
+
+    /** English: capitalise at the start of a field and after . ! ? */
+    private fun autoShift(s: KeyboardState): KeyboardState {
+        if (s.layer != Layer.ENGLISH || s.shift == ShiftState.LOCKED) return s
+        val before = sink.textBefore(3)
+        val sentenceEnd = before.isBlank() ||
+            (before.endsWith(" ") || before.endsWith("\n")) && (before.trimEnd().lastOrNull() ?: ' ') in ".!?"
+        return if (sentenceEnd && s.shift == ShiftState.OFF) s.copy(shift = ShiftState.ONCE) else s
+    }
+
+    companion object {
+        internal fun isSeparator(t: String) = t.length == 1 && !(t[0].isLetterOrDigit() || t[0] == '\'')
+        private fun isWordChar(c: Char) = c.isLetter() || c == '\''
+
+        /** Splits text before the cursor into (current word, previous word within the same sentence). */
+        fun splitContext(before: String): Pair<String, String> {
+            var i = before.length
+            while (i > 0 && isWordChar(before[i - 1])) i--
+            val word = before.substring(i).trimStart('\'')
+            var j = i
+            while (j > 0 && before[j - 1] == ' ') j--
+            if (j == i) return word to ""
+            var k = j
+            while (k > 0 && isWordChar(before[k - 1])) k--
+            return word to before.substring(k, j).trimStart('\'')
+        }
+    }
+}

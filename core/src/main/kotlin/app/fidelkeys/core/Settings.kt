@@ -1,0 +1,19 @@
+package app.fidelkeys.core
+
+enum class SpaceMode { CURSOR, SWITCH_LANGUAGE }
+enum class OneHanded { OFF, LEFT, RIGHT }
+
+data class KeyboardSettings(
+    val themeId: String = "round_dark",
+    val installedThemes: Set<String> = ThemeCatalog.defaultInstalled,
+    /** 0.8 .. 1.3 */
+    val keyHeightScale: Float = 1f,
+    /** 0 off, 1 light (system tap), 2 strong */
+    val haptic: Int = 1,
+    val autocorrect: Boolean = true,
+    val suggestions: Boolean = true,
+    val clipboard: Boolean = true,
+    val ethiopicDigits: Boolean = false,
+    val spaceMode: SpaceMode = SpaceMode.CURSOR,
+    val oneHanded: OneHanded = OneHanded.OFF,
+)

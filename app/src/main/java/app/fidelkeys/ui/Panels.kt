@@ -1,0 +1,132 @@
+package app.fidelkeys.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.fidelkeys.core.KeyAction
+import app.fidelkeys.core.KeyboardState
+import app.fidelkeys.core.Layer
+
+private val EMOJI_TABS: List<Pair<String, List<String>>> = listOf(
+    "😀" to "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😍 🥰 😘 😋 😎 🤩 🥳 😏 😒 😞 😔 😢 😭 😤 😡 🤯 😱 🤗 🤔 🙄 😴 🤒".split(" "),
+    "👍" to "👍 👎 👏 🙌 🙏 🤝 👋 ✌️ 🤞 👌 🤌 💪 🫶 ☝️ 👆 👇 👈 👉 ✍️ 🤙".split(" "),
+    "❤️" to "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💕 💖 💯 ✨ 🔥 ⭐ 🎉 🎊 ✅ ❌ ⚡".split(" "),
+    "🇪🇹" to "🇪🇹 ☕ 🍞 🍲 🍻 🎂 🎁 📱 💻 🚗 ✈️ 🏠 ⏰ 💰 📚 🌍 🌞 🌙 🌧️ 🌹".split(" "),
+)
+
+@Composable
+internal fun EmojiPanel(
+    state: KeyboardState, theme: ResolvedTheme, keyH: Dp, recents: List<String>, cb: KeyboardCallbacks,
+) {
+    var tab by remember { mutableIntStateOf(0) }
+    val tabs = if (recents.isEmpty()) EMOJI_TABS else listOf("🕘" to recents) + EMOJI_TABS
+    val safeTab = tab.coerceIn(0, tabs.lastIndex)
+    Row(Modifier.fillMaxWidth().height(BAR_H)) {
+        tabs.forEachIndexed { i, t ->
+            Box(
+                Modifier.weight(1f).fillMaxSize()
+                    .background(if (i == safeTab) theme.keyFunction else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(8.dp))
+                    .clickable { tab = i },
+                contentAlignment = Alignment.Center,
+            ) { Label(t.first, theme.text, 19.sp) }
+        }
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(42.dp),
+        modifier = Modifier.fillMaxWidth().height(keyH * 3 + BAR_H),
+    ) {
+        items(tabs[safeTab].second) { e ->
+            Box(Modifier.height(44.dp).clickable { cb.onEmoji(e) }, contentAlignment = Alignment.Center) {
+                Label(e, theme.text, 25.sp)
+            }
+        }
+    }
+    PanelBottomBar(state, theme, keyH, cb, title = "") { cb.onKey(KeyAction.Backspace) }
+}
+
+@Composable
+internal fun ClipboardPanel(
+    state: KeyboardState, theme: ResolvedTheme, keyH: Dp, clips: List<String>, cb: KeyboardCallbacks,
+) {
+    Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).padding(start = 10.dp)) { Label("Clipboard", theme.text, 15.sp) }
+        Box(Modifier.clickable { cb.onClearClips() }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Label("Clear all", theme.hint, 14.sp)
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(keyH * 3 + BAR_H)) {
+        if (clips.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Label("Copied text will appear here", theme.hint, 15.sp)
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(clips, key = { it }) { c ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp, horizontal = 2.dp)
+                            .background(theme.key, RoundedCornerShape(10.dp))
+                            .clickable { cb.onText(c) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            androidx.compose.foundation.text.BasicText(
+                                c.take(160),
+                                style = androidx.compose.ui.text.TextStyle(color = theme.text, fontSize = 15.sp),
+                                maxLines = 2,
+                            )
+                        }
+                        Box(Modifier.clickable { cb.onDeleteClip(c) }.padding(12.dp)) { Label("✕", theme.hint, 15.sp) }
+                    }
+                }
+            }
+        }
+    }
+    PanelBottomBar(state, theme, keyH, cb, title = "") {}
+}
+
+@Composable
+private fun PanelBottomBar(
+    state: KeyboardState, theme: ResolvedTheme, keyH: Dp, cb: KeyboardCallbacks, title: String,
+    onBackspace: (() -> Unit)?,
+) {
+    Row(Modifier.fillMaxWidth().height(keyH)) {
+        PanelButton(if (state.letterLayer == Layer.AMHARIC) "አ" else "ABC", theme, Modifier.weight(1.5f)) {
+            cb.onKey(KeyAction.BackToLetters)
+        }
+        PanelButton("?12", theme, Modifier.weight(1.5f)) { cb.onKey(KeyAction.ToLayer(Layer.SYMBOLS)) }
+        Box(Modifier.weight(4f))
+        if (onBackspace != null) PanelButton("⌫", theme, Modifier.weight(1.5f)) { onBackspace() }
+    }
+}
+
+@Composable
+private fun PanelButton(label: String, theme: ResolvedTheme, modifier: Modifier, onTap: () -> Unit) {
+    Box(
+        modifier.fillMaxSize().padding(2.dp, 3.dp)
+            .background(theme.keyFunction, RoundedCornerShape(10.dp))
+            .clickable { onTap() },
+        contentAlignment = Alignment.Center,
+    ) { Label(label, theme.text, 15.sp) }
+}

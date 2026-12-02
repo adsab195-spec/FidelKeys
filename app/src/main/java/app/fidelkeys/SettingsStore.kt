@@ -1,0 +1,58 @@
+package app.fidelkeys
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.fidelkeys.core.KeyboardSettings
+import app.fidelkeys.core.OneHanded
+import app.fidelkeys.core.SpaceMode
+import app.fidelkeys.core.ThemeCatalog
+
+/** Process-wide settings. The IME service and the app UI share one process, so one observable state. */
+object SettingsStore {
+    private lateinit var prefs: SharedPreferences
+
+    var settings by mutableStateOf(KeyboardSettings())
+        private set
+
+    fun init(context: Context) {
+        if (::prefs.isInitialized) return
+        prefs = context.applicationContext.getSharedPreferences("fidelkeys", Context.MODE_PRIVATE)
+        settings = read()
+    }
+
+    fun update(block: KeyboardSettings.() -> KeyboardSettings) {
+        settings = settings.block()
+        write(settings)
+    }
+
+    private fun read() = KeyboardSettings(
+        themeId = prefs.getString("theme", "round_dark") ?: "round_dark",
+        installedThemes = prefs.getStringSet("installed", null)?.toSet() ?: ThemeCatalog.defaultInstalled,
+        keyHeightScale = prefs.getFloat("keyScale", 1f),
+        haptic = prefs.getInt("haptic", 1),
+        autocorrect = prefs.getBoolean("autocorrect", true),
+        suggestions = prefs.getBoolean("suggestions", true),
+        clipboard = prefs.getBoolean("clipboard", true),
+        ethiopicDigits = prefs.getBoolean("ethDigits", false),
+        spaceMode = runCatching { SpaceMode.valueOf(prefs.getString("space", "") ?: "") }.getOrDefault(SpaceMode.CURSOR),
+        oneHanded = runCatching { OneHanded.valueOf(prefs.getString("oneHanded", "") ?: "") }.getOrDefault(OneHanded.OFF),
+    )
+
+    private fun write(s: KeyboardSettings) {
+        prefs.edit()
+            .putString("theme", s.themeId)
+            .putStringSet("installed", s.installedThemes)
+            .putFloat("keyScale", s.keyHeightScale)
+            .putInt("haptic", s.haptic)
+            .putBoolean("autocorrect", s.autocorrect)
+            .putBoolean("suggestions", s.suggestions)
+            .putBoolean("clipboard", s.clipboard)
+            .putBoolean("ethDigits", s.ethiopicDigits)
+            .putString("space", s.spaceMode.name)
+            .putString("oneHanded", s.oneHanded.name)
+            .apply()
+    }
+}

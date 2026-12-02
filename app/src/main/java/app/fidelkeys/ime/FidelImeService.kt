@@ -1,0 +1,248 @@
+package app.fidelkeys.ime
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.inputmethodservice.InputMethodService
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.text.InputType
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.ViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.ViewTreeSavedStateRegistryOwner
+import app.fidelkeys.ClipboardHistory
+import app.fidelkeys.Engine
+import app.fidelkeys.MainActivity
+import app.fidelkeys.SettingsStore
+import app.fidelkeys.core.KeyAction
+import app.fidelkeys.core.KeyboardController
+import app.fidelkeys.core.KeyboardState
+import app.fidelkeys.core.Layer
+import app.fidelkeys.core.OneHanded
+import app.fidelkeys.core.TextSink
+import app.fidelkeys.core.ThemeCatalog
+import app.fidelkeys.ui.KeyboardCallbacks
+import app.fidelkeys.ui.KeyboardRoot
+import app.fidelkeys.ui.ResolvedTheme
+import kotlin.math.abs
+
+/**
+ * Thin Android shell: hosts the Compose keyboard and bridges the InputConnection to the
+ * platform-independent [KeyboardController].
+ */
+class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
+
+    private val registry = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
+    private val store = ViewModelStore()
+    override val lifecycle: Lifecycle get() = registry
+    override val viewModelStore: ViewModelStore get() = store
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+
+    private lateinit var controller: KeyboardController
+    private lateinit var clipboard: ClipboardHistory
+    private var keyboardState by mutableStateOf(KeyboardState())
+    private val recents = mutableStateListOf<String>()
+    private val prefs by lazy { getSharedPreferences("fidelkeys_ime", Context.MODE_PRIVATE) }
+    private val clipManager by lazy { getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (!SettingsStore.settings.clipboard) return@OnPrimaryClipChangedListener
+        val clip = clipManager.primaryClip ?: return@OnPrimaryClipChangedListener
+        if (clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return@OnPrimaryClipChangedListener
+        val text = clip.getItemAt(0)?.coerceToText(this)?.toString()
+        if (!text.isNullOrBlank() && text.length < 2000) clipboard.add(text)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateController.performAttach()
+        savedStateController.performRestore(null)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+
+        SettingsStore.init(this)
+        clipboard = ClipboardHistory(this)
+        controller = KeyboardController(ImeSink(), Engine.predictor(this)).also {
+            it.onStateChanged = { s -> keyboardState = s }
+        }
+        keyboardState = controller.state
+        recents += (prefs.getString("recents", "") ?: "").split(" ").filter { it.isNotEmpty() }
+        if (recents.isEmpty()) recents += listOf("😊", "👏", "🙌", "😭", "😅", "🙏", "😂")
+        clipManager.addPrimaryClipChangedListener(clipListener)
+    }
+
+    override fun onCreateInputView(): View {
+        val decor = window.window!!.decorView
+        ViewTreeLifecycleOwner.set(decor, this)
+        ViewTreeViewModelStoreOwner.set(decor, this)
+        ViewTreeSavedStateRegistryOwner.set(decor, this)
+        return ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                val settings = SettingsStore.settings
+                val theme = remember(settings.themeId) { ResolvedTheme(ThemeCatalog.byId(settings.themeId)) }
+                KeyboardRoot(keyboardState, settings, theme, clipboard.items, recents, callbacks)
+            }
+        }
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        val s = SettingsStore.settings
+        val cls = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        val isPassword = cls == InputType.TYPE_CLASS_TEXT && variation in setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        ) || cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val codeLike = cls == InputType.TYPE_CLASS_TEXT && variation in setOf(
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+        )
+        val noPersonalization = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+
+        controller.autocorrect = s.autocorrect && !isPassword && !codeLike &&
+            (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
+        controller.suggestionsEnabled = s.suggestions && !isPassword
+        controller.learningEnabled = !isPassword && !noPersonalization
+        controller.setEthiopicDigits(s.ethiopicDigits)
+
+        when {
+            cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE ->
+                controller.onKey(KeyAction.ToLayer(Layer.SYMBOLS))
+            isPassword || codeLike -> controller.onKey(KeyAction.ToLayer(Layer.ENGLISH))
+            keyboardState.layer == Layer.SYMBOLS || keyboardState.layer == Layer.EMOJI ||
+                keyboardState.layer == Layer.CLIPBOARD -> controller.onKey(KeyAction.BackToLetters)
+        }
+        controller.onStartInput()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+        candidatesStart: Int, candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        controller.onSelectionChanged()
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        Engine.predictor(this).flush()
+    }
+
+    override fun onDestroy() {
+        clipManager.removePrimaryClipChangedListener(clipListener)
+        Engine.predictor(this).flush()
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        store.clear()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------ callbacks
+
+    private val callbacks by lazy {
+        KeyboardCallbacks(
+            onKey = { controller.onKey(it) },
+            onSuggestion = { controller.onSuggestionPicked(it) },
+            onVowel = { controller.onVowelPicked(it) },
+            onToggleLabiovelars = { controller.toggleLabiovelars() },
+            onText = { controller.commitText(it) },
+            onEmoji = { e -> controller.commitText(e); recordEmoji(e) },
+            onMoveCursor = { controller.moveCursor(it) },
+            onOpenApp = { tab ->
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra("tab", tab)
+                )
+            },
+            onKeyFeedback = { feedback() },
+            onCycleOneHanded = {
+                SettingsStore.update {
+                    copy(oneHanded = when (oneHanded) {
+                        OneHanded.OFF -> OneHanded.RIGHT
+                        OneHanded.RIGHT -> OneHanded.LEFT
+                        OneHanded.LEFT -> OneHanded.OFF
+                    })
+                }
+            },
+            onSetOneHanded = { m -> SettingsStore.update { copy(oneHanded = m) } },
+            onDeleteClip = { clipboard.remove(it) },
+            onClearClips = { clipboard.clear() },
+        )
+    }
+
+    private fun recordEmoji(e: String) {
+        recents.remove(e)
+        recents.add(0, e)
+        while (recents.size > 12) recents.removeAt(recents.lastIndex)
+        prefs.edit().putString("recents", recents.joinToString(" ")).apply()
+    }
+
+    private fun feedback() {
+        when (SettingsStore.settings.haptic) {
+            1 -> window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            2 -> getSystemService(Vibrator::class.java)
+                ?.vibrate(VibrationEffect.createOneShot(16, 190))
+        }
+    }
+
+    // ------------------------------------------------------------ editor bridge
+
+    private inner class ImeSink : TextSink {
+        private val ic get() = currentInputConnection
+
+        override fun commit(text: String) { ic?.commitText(text, 1) }
+
+        override fun deleteBefore(count: Int) { ic?.deleteSurroundingText(count, 0) }
+
+        override fun backspace() {
+            val c = ic ?: return
+            if (!c.getSelectedText(0).isNullOrEmpty()) c.commitText("", 1)
+            else if (!c.deleteSurroundingTextInCodePoints(1, 0)) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        }
+
+        override fun textBefore(max: Int): String = ic?.getTextBeforeCursor(max, 0)?.toString().orEmpty()
+
+        override fun sendEnter() {
+            val info = currentInputEditorInfo
+            val opts = info?.imeOptions ?: 0
+            val action = opts and EditorInfo.IME_MASK_ACTION
+            val noEnterAction = (opts and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+            if (info == null || noEnterAction || action == EditorInfo.IME_ACTION_NONE ||
+                action == EditorInfo.IME_ACTION_UNSPECIFIED
+            ) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            else ic?.performEditorAction(action)
+        }
+
+        override fun moveCursor(delta: Int) {
+            val key = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+            repeat(abs(delta)) { sendDownUpKeyEvents(key) }
+        }
+    }
+}

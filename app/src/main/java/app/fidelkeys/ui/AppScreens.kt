@@ -1,0 +1,206 @@
+package app.fidelkeys.ui
+
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.activity.ComponentActivity
+import app.fidelkeys.Engine
+import app.fidelkeys.SettingsStore
+import app.fidelkeys.core.KeyboardThemeSpec
+import app.fidelkeys.core.OneHanded
+import app.fidelkeys.core.SpaceMode
+import app.fidelkeys.core.ThemeCatalog
+import app.fidelkeys.core.ThemeFilter
+
+enum class AppTab { SETUP, THEMES, SETTINGS }
+
+@Composable
+fun AppRoot(initial: AppTab) {
+    var tab by remember(initial) { mutableIntStateOf(initial.ordinal) }
+    Column(Modifier.padding(top = 24.dp)) {
+        TabRow(selectedTabIndex = tab) {
+            listOf("Setup", "Themes", "Settings").forEachIndexed { i, t ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
+            }
+        }
+        when (AppTab.entries[tab]) {
+            AppTab.SETUP -> SetupScreen()
+            AppTab.THEMES -> ThemesScreen()
+            AppTab.SETTINGS -> SettingsScreen()
+        }
+    }
+}
+
+// ------------------------------------------------------------------ setup
+
+private fun isEnabled(ctx: Context): Boolean =
+    ctx.getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == ctx.packageName }
+
+private fun isSelected(ctx: Context): Boolean =
+    Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith(ctx.packageName) == true
+
+@Composable
+private fun SetupScreen() {
+    val ctx = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(ctx) {
+        val lc = (ctx as? ComponentActivity)?.lifecycle
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) tick++ }
+        lc?.addObserver(obs)
+        onDispose { lc?.removeObserver(obs) }
+    }
+    val enabled = remember(tick) { isEnabled(ctx) }
+    val selected = remember(tick) { isSelected(ctx) }
+    var test by remember { mutableStateOf("") }
+
+    Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("FidelKeys · አማርኛ + English", style = MaterialTheme.typography.headlineSmall)
+        Text("1. Enable the keyboard ${if (enabled) "✓" else ""}")
+        Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }) { Text("Open keyboard settings") }
+        Text("2. Switch to it ${if (selected) "✓" else ""}")
+        Button(onClick = { ctx.getSystemService(InputMethodManager::class.java).showInputMethodPicker() }) { Text("Choose keyboard") }
+        Text("3. Try it")
+        OutlinedTextField(test, { test = it }, Modifier.fillMaxWidth(), label = { Text("Type here") })
+        Text(
+            "Tip: tap a fidel, then pick the vowel form from the strip above the keys. " +
+                "Long-press ሀ አ ደ ገ ጸ for ኀ ዐ ዸ ጘ ፀ. Drag on the space bar to move the cursor; glide left on ⌫ to delete fast.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+// ------------------------------------------------------------------ themes
+
+@Composable
+private fun ThemesScreen() {
+    val s = SettingsStore.settings
+    var sub by remember { mutableIntStateOf(0) }
+    var filter by remember { mutableStateOf(ThemeFilter.ALL) }
+    val list = ThemeCatalog.all
+        .filter { (it.id in s.installedThemes) == (sub == 0) }
+        .filter { filter.matches(it) }
+
+    Column {
+        TabRow(selectedTabIndex = sub) {
+            Tab(selected = sub == 0, onClick = { sub = 0 }, text = { Text("MY THEMES") })
+            Tab(selected = sub == 1, onClick = { sub = 1 }, text = { Text("NEW THEMES") })
+        }
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(ThemeFilter.entries.toList()) { f ->
+                FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
+            }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(list, key = { it.id }) { t -> ThemeCard(t, selected = t.id == s.themeId, installed = sub == 0) }
+        }
+    }
+}
+
+@Composable
+private fun ThemeCard(t: KeyboardThemeSpec, selected: Boolean, installed: Boolean) {
+    Column(
+        Modifier.clickable {
+            SettingsStore.update {
+                copy(themeId = t.id, installedThemes = installedThemes + t.id)
+            }
+        },
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+    ) {
+        MiniKeyboardPreview(t, Modifier.fillMaxWidth(), selected)
+        Spacer(Modifier.height(6.dp))
+        Text(t.name, style = MaterialTheme.typography.labelLarge)
+        if (!installed) Text("Tap to get", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+// ------------------------------------------------------------------ settings
+
+@Composable
+private fun SettingsScreen() {
+    val ctx = LocalContext.current
+    val s = SettingsStore.settings
+    Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Key height  ${(s.keyHeightScale * 100).toInt()}%")
+        Slider(s.keyHeightScale, { v -> SettingsStore.update { copy(keyHeightScale = v) } }, valueRange = 0.8f..1.3f)
+
+        Text("Haptic feedback")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Off", "Light", "Strong").forEachIndexed { i, l ->
+                FilterChip(selected = s.haptic == i, onClick = { SettingsStore.update { copy(haptic = i) } }, label = { Text(l) })
+            }
+        }
+
+        ToggleRow("Autocorrect (English)", s.autocorrect) { v -> SettingsStore.update { copy(autocorrect = v) } }
+        ToggleRow("Suggestions", s.suggestions) { v -> SettingsStore.update { copy(suggestions = v) } }
+        ToggleRow("Clipboard history", s.clipboard) { v -> SettingsStore.update { copy(clipboard = v) } }
+        ToggleRow("Ethiopic digits by default (፩ ፪ ፫)", s.ethiopicDigits) { v -> SettingsStore.update { copy(ethiopicDigits = v) } }
+
+        Text("Space bar swipe")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(s.spaceMode == SpaceMode.CURSOR, { SettingsStore.update { copy(spaceMode = SpaceMode.CURSOR) } }, { Text("Move cursor") })
+            FilterChip(s.spaceMode == SpaceMode.SWITCH_LANGUAGE, { SettingsStore.update { copy(spaceMode = SpaceMode.SWITCH_LANGUAGE) } }, { Text("Switch language") })
+        }
+
+        Text("One-handed mode")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OneHanded.entries.forEach { m ->
+                FilterChip(s.oneHanded == m, { SettingsStore.update { copy(oneHanded = m) } }, { Text(m.name.lowercase().replaceFirstChar { it.uppercase() }) })
+            }
+        }
+
+        OutlinedButton(onClick = { Engine.predictor(ctx).clearUserData() }) { Text("Forget learned words") }
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked, onChange)
+    }
+}
