@@ -9,6 +9,12 @@ enum class KeyShape { ROUNDED, PILL, FLAT, BUBBLE, CIRCLE }
  * OUTLINE = flat face with a colored border (neon / glass looks); STITCHED = flat face with a dashed border (denim seam).
  */
 enum class KeyStyle { FLAT, GRADIENT, RAISED, OUTLINE, STITCHED }
+/**
+ * Surface pattern drawn over a key face (dark themes only; light themes always stay flat).
+ * SHEEN = two-tone gloss (flat keys only); BRUSHED = fine horizontal metal lines; CARBON = woven diagonal grid;
+ * DOTS = halftone / stipple dots; NONE = no pattern.
+ */
+enum class KeyTexture { NONE, SHEEN, BRUSHED, CARBON, DOTS }
 enum class ThemeCategory { COLOR, PLAIN }
 enum class Brightness { LIGHT, DARK, AMOLED }
 
@@ -45,6 +51,10 @@ data class KeyboardThemeSpec(
     /** Space-bar caption and the "other language" hint, when the default hint/accent do not read on the key face (0 = default). */
     val spaceText: Long = 0,
     val spaceAccent: Long = 0,
+    /** Pattern over the key faces; SHEEN is the default look of flat dark themes. */
+    val texture: KeyTexture = KeyTexture.SHEEN,
+    /** Soft drop shadow under each key (not used by RAISED keys, which have their own lip). */
+    val shadow: Boolean = false,
 )
 
 enum class ThemeFilter(val label: String) {
@@ -76,9 +86,11 @@ object ThemeCatalog {
                       shape: KeyShape = KeyShape.ROUNDED, keyTop: Long = 0, keyEdge: Long = 0, border: Long = 0,
                       palette: List<Long> = emptyList(), keyText: Long = 0, keyHint: Long = 0, functionText: Long = 0,
                       spaceText: Long = 0, spaceAccent: Long = 0,
-                      category: ThemeCategory = ThemeCategory.COLOR) =
+                      category: ThemeCategory = ThemeCategory.COLOR,
+                      texture: KeyTexture = KeyTexture.SHEEN, shadow: Boolean = false) =
         KeyboardThemeSpec(id, name, category, br, bg, false, key, fn, pressed, text, hint, accent, accentText, shape,
-            style, keyTop, keyEdge, border, palette, keyText, keyHint, functionText, spaceText, spaceAccent)
+            style, keyTop, keyEdge, border, palette, keyText, keyHint, functionText, spaceText, spaceAccent,
+            texture, shadow)
 
     val all: List<KeyboardThemeSpec> = listOf(
         solid("round_light", "Round Light", Brightness.LIGHT, 0xFFD9D9DC, 0xFFFFFFFF, 0xFFC4C4C9, 0xFFB0B0B6,
@@ -243,6 +255,57 @@ object ThemeCatalog {
             key = 0xFFFFFFFF, fn = 0xFFF8DDE1, pressed = 0xFFE9B0BA, text = 0xFF5C3A41, hint = 0xFFA77983,
             accent = 0xFFE0607A, accentText = 0xFFFFFFFF, style = KeyStyle.RAISED, shape = KeyShape.CIRCLE,
             keyTop = 0xFFFFFFFF, keyEdge = 0xFFD99AA6, functionText = 0xFF5C3A41, spaceText = 0xFF8A4C59, spaceAccent = 0xFFC2334F),
+
+        // ---- Dark textured themes with key shadows ----
+        fancy("carbon_fiber", "Carbon Fiber", Brightness.DARK, listOf(0xFF0B0B0D, 0xFF141417),
+            key = 0xFF26272B, fn = 0xFF18191C, pressed = 0xFF4A4B52, text = 0xFFF2F2F4, hint = 0xFF9A9CA3,
+            accent = 0xFFFF4D4D, accentText = 0xFFFFFFFF, style = KeyStyle.FLAT, shape = KeyShape.FLAT,
+            texture = KeyTexture.CARBON, shadow = true, functionText = 0xFFE0E0E4, spaceText = 0xFFB0B2B9, spaceAccent = 0xFFFF7A7A),
+        fancy("brushed_steel", "Brushed Steel", Brightness.DARK, listOf(0xFF16181B, 0xFF22262B),
+            key = 0xFF4A5058, fn = 0xFF31363C, pressed = 0xFF79828C, text = 0xFFF5F7FA, hint = 0xFFC2C9D1,
+            accent = 0xFFB8C4D2, accentText = 0xFF10151A, style = KeyStyle.GRADIENT, shape = KeyShape.ROUNDED,
+            keyTop = 0xFF5E656E, texture = KeyTexture.BRUSHED, shadow = true, functionText = 0xFFF5F7FA,
+            spaceText = 0xFFD5DBE2, spaceAccent = 0xFFFFFFFF),
+        fancy("halftone_midnight", "Halftone Midnight", Brightness.DARK, listOf(0xFF0A0F24, 0xFF121A3A),
+            key = 0xFF232C55, fn = 0xFF161D3E, pressed = 0xFF3F4B8C, text = 0xFFEAF0FF, hint = 0xFF8D9BD6,
+            accent = 0xFF6C8CFF, accentText = 0xFF050A1F, style = KeyStyle.FLAT, shape = KeyShape.ROUNDED,
+            texture = KeyTexture.DOTS, shadow = true, functionText = 0xFFCBD6FF, spaceText = 0xFF9DAAE0, spaceAccent = 0xFF9FB4FF),
+        fancy("obsidian_gloss", "Obsidian Gloss", Brightness.AMOLED, listOf(0xFF000000, 0xFF050507),
+            key = 0xFF1A1A1F, fn = 0xFF0E0E11, pressed = 0xFF3A3A44, text = 0xFFF4F4F7, hint = 0xFF8B8B95,
+            accent = 0xFFB07CFF, accentText = 0xFF14052B, style = KeyStyle.FLAT, shape = KeyShape.ROUNDED,
+            texture = KeyTexture.SHEEN, shadow = true, functionText = 0xFFDADAE2, spaceText = 0xFFA5A5B0, spaceAccent = 0xFFCDA8FF),
+        fancy("gunmetal_3d", "Gunmetal 3D", Brightness.DARK, listOf(0xFF111315, 0xFF1B1E21),
+            key = 0xFF3A3F45, fn = 0xFF272B30, pressed = 0xFF6A727B, text = 0xFFE8ECF0, hint = 0xFFA3ABB4,
+            accent = 0xFF7FD4FF, accentText = 0xFF06151F, style = KeyStyle.RAISED, shape = KeyShape.ROUNDED,
+            keyTop = 0xFF4C525A, keyEdge = 0xFF14161A, texture = KeyTexture.BRUSHED, functionText = 0xFFE8ECF0,
+            spaceText = 0xFFB6BDC6, spaceAccent = 0xFFA6E3FF),
+        fancy("neon_carbon", "Neon Carbon", Brightness.DARK, listOf(0xFF050807, 0xFF0C120F),
+            key = 0xFF15191A, fn = 0xFF0D1011, pressed = 0xFF2A3A36, text = 0xFFE6FFF3, hint = 0xFF5FBF94,
+            accent = 0xFF2BFFA0, accentText = 0xFF03150C, style = KeyStyle.OUTLINE, shape = KeyShape.ROUNDED,
+            border = 0xAA2BFFA0, texture = KeyTexture.CARBON, shadow = true, functionText = 0xFF2BFFA0,
+            spaceText = 0xFF5FBF94, spaceAccent = 0xFF7DFFC0),
+        fancy("espresso", "Espresso Stipple", Brightness.DARK, listOf(0xFF140D0A, 0xFF1E1410),
+            key = 0xFF4A3329, fn = 0xFF2C1E18, pressed = 0xFF7A5646, text = 0xFFFFF1E6, hint = 0xFFC9A895,
+            accent = 0xFFE6B566, accentText = 0xFF2A1604, style = KeyStyle.FLAT, shape = KeyShape.ROUNDED,
+            texture = KeyTexture.DOTS, shadow = true, functionText = 0xFFFFE3CC, spaceText = 0xFFD9B8A3, spaceAccent = 0xFFFFD08A),
+        fancy("forest_night", "Forest Night", Brightness.DARK, listOf(0xFF07110C, 0xFF0F1E16),
+            key = 0xFF24402F, fn = 0xFF162A1E, pressed = 0xFF3F6F51, text = 0xFFE9FFF0, hint = 0xFF8FC4A2,
+            accent = 0xFF7BE0A2, accentText = 0xFF04180C, style = KeyStyle.FLAT, shape = KeyShape.ROUNDED,
+            texture = KeyTexture.SHEEN, shadow = true, functionText = 0xFFCFF5DC, spaceText = 0xFF9DCDAE, spaceAccent = 0xFFA6F2C3),
+        fancy("crimson_noir", "Crimson Noir", Brightness.AMOLED, listOf(0xFF000000, 0xFF120508),
+            key = 0xFF2A0F14, fn = 0xFF160709, pressed = 0xFF6A2330, text = 0xFFFFE9EC, hint = 0xFFC48790,
+            accent = 0xFFFF3B55, accentText = 0xFFFFFFFF, style = KeyStyle.RAISED, shape = KeyShape.ROUNDED,
+            keyTop = 0xFF3A171D, keyEdge = 0xFF0A0305, texture = KeyTexture.CARBON, functionText = 0xFFFFC9D0,
+            spaceText = 0xFFD39AA3, spaceAccent = 0xFFFF7088),
+        fancy("deep_ocean", "Deep Ocean", Brightness.DARK, listOf(0xFF020B16, 0xFF06223A, 0xFF0A3558),
+            key = 0xFF14405E, fn = 0xFF0B2A42, pressed = 0xFF2A6E9C, text = 0xFFE6F6FF, hint = 0xFF7FB6D6,
+            accent = 0xFF3FD0FF, accentText = 0xFF02131E, style = KeyStyle.FLAT, shape = KeyShape.BUBBLE,
+            texture = KeyTexture.BRUSHED, shadow = true, functionText = 0xFFBFE8FF, spaceText = 0xFF8EC4E2, spaceAccent = 0xFF7DE0FF),
+        fancy("violet_haze", "Violet Haze", Brightness.DARK, listOf(0xFF0F0818, 0xFF1D1033),
+            key = 0xFF3B2763, fn = 0xFF241640, pressed = 0xFF6A4CB0, text = 0xFFF3EAFF, hint = 0xFFB59CE0,
+            accent = 0xFFC08CFF, accentText = 0xFF1A0833, style = KeyStyle.GRADIENT, shape = KeyShape.ROUNDED,
+            keyTop = 0xFF4C3380, texture = KeyTexture.DOTS, shadow = true, functionText = 0xFFE0CFFF,
+            spaceText = 0xFFC3ADE8, spaceAccent = 0xFFDDB8FF),
 
         // ---- Dark 3D (raised keys) ----
         fancy("obsidian3d", "Obsidian 3D", Brightness.AMOLED, listOf(0xFF0A0A0C),

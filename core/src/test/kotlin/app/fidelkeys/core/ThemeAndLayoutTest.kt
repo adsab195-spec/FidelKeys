@@ -24,6 +24,19 @@ class ThemeAndLayoutTest {
         listOf("cocoa", "denim", "windows_blue", "retro_pink").forEach { assertTrue(it in ThemeCatalog.defaultInstalled) }
     }
 
+    @Test fun texturedDarkThemesHaveShadowsAndAreDark() {
+        val ids = listOf("carbon_fiber", "brushed_steel", "halftone_midnight", "obsidian_gloss", "gunmetal_3d",
+            "neon_carbon", "espresso", "forest_night", "crimson_noir", "deep_ocean", "violet_haze")
+        ids.forEach {
+            val th = ThemeCatalog.byId(it)
+            assertEquals(it, th.id)
+            assertTrue(th.brightness != Brightness.LIGHT)
+            assertTrue(th.texture != KeyTexture.NONE)
+            assertTrue(it in ThemeCatalog.defaultInstalled)
+        }
+        assertTrue(ids.count { ThemeCatalog.byId(it).shadow } >= 8)
+    }
+
     @Test fun stylepackThemesUseNewShapes() {
         assertEquals(KeyStyle.STITCHED, ThemeCatalog.byId("denim").keyStyle)
         assertEquals(KeyShape.CIRCLE, ThemeCatalog.byId("retro_pink").shape)
