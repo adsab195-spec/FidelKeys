@@ -8,7 +8,7 @@ data class Alt(val label: String, val action: KeyAction)
  * released without sliding). Pure Kotlin so it is unit-testable.
  */
 object Alternates {
-    private const val MAX = 8
+    private const val MAX = 7
 
     private fun words(s: String) = s.split(' ')
 
