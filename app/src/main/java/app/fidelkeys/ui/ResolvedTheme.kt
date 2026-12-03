@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import app.fidelkeys.core.Brightness
 import app.fidelkeys.core.KeyShape
 import app.fidelkeys.core.KeyStyle
 import app.fidelkeys.core.KeyboardThemeSpec
@@ -40,6 +41,27 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
     private val keyTop = if (spec.keyTop != 0L) Color(spec.keyTop) else lerp(key, Color.White, 0.14f)
     private val keyEdge = if (spec.keyEdge != 0L) Color(spec.keyEdge) else lerp(key, Color.Black, 0.45f)
     private val border = if (spec.border != 0L) Color(spec.border) else null
+
+    /**
+     * Two-tone "sheen" on flat keys (lighter top half, darker bottom half), like the reference keyboard.
+     * Every theme except the light/white ones gets it; RAISED and GRADIENT keys already have their own shading.
+     */
+    private val textured = spec.brightness != Brightness.LIGHT &&
+        (spec.keyStyle == KeyStyle.FLAT || spec.keyStyle == KeyStyle.OUTLINE || spec.keyStyle == KeyStyle.STITCHED)
+
+    private val sheen = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.08f),
+        0.46f to Color.White.copy(alpha = 0.04f),
+        0.52f to Color.Black.copy(alpha = 0.07f),
+        1f to Color.Black.copy(alpha = 0.16f),
+    )
+
+    private fun DrawScope.drawSheen(c: CornerRadius, face: Color) {
+        if (!textured) return
+        // Translucent keys (glass themes) get a weaker sheen so they stay see-through.
+        val a = face.alpha.coerceIn(0.5f, 1f)
+        drawRoundRect(sheen, cornerRadius = c, alpha = a)
+    }
 
     val background: Brush = run {
         val colors = spec.background.map { Color(it) }
@@ -88,9 +110,10 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
             val w = size.width
             val h = size.height
             when (spec.keyStyle) {
-                KeyStyle.FLAT -> drawRoundRect(face, cornerRadius = c)
+                KeyStyle.FLAT -> { drawRoundRect(face, cornerRadius = c); drawSheen(c, face) }
                 KeyStyle.OUTLINE -> {
                     drawRoundRect(face, cornerRadius = c)
+                    drawSheen(c, face)
                     border?.let {
                         val sw = 1.3.dp.toPx() * cornerScale.coerceAtLeast(0.5f)
                         drawRoundRect(
@@ -101,6 +124,7 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
                 }
                 KeyStyle.STITCHED -> {
                     drawRoundRect(face, cornerRadius = c)
+                    drawSheen(c, face)
                     border?.let {
                         // Dashed seam, inset a little from the edge like denim stitching.
                         val sw = 1.2.dp.toPx() * cornerScale.coerceAtLeast(0.5f)
