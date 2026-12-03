@@ -49,7 +49,10 @@ internal class PopupController {
     var cellWpx = 0f
     private var seq = 0L
 
-    fun preview(bounds: Rect, label: String) { state = PopupState(++seq, bounds, label, emptyList(), 0) }
+    /** Turned off by the "Key popups" setting; hold-for-alternates still works. */
+    var previewEnabled = true
+
+    fun preview(bounds: Rect, label: String) { if (previewEnabled) state = PopupState(++seq, bounds, label, emptyList(), 0) }
     fun alternates(bounds: Rect, label: String, alts: List<Alt>) { state = PopupState(++seq, bounds, label, alts, 0) }
     fun select(index: Int) { state?.let { if (it.selected != index) state = it.copy(selected = index) } }
     fun hide() { state = null }

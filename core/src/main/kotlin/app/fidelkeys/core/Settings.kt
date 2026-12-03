@@ -23,4 +23,13 @@ data class KeyboardSettings(
     /** Dedicated 1-0 row above the letters. */
     val numberRow: Boolean = true,
     val oneHanded: OneHanded = OneHanded.OFF,
+    /** Type Amharic with Latin letters on the English layer ("dehina" -> ደህና). */
+    val phonetic: Boolean = false,
+    /** Auto-space after a picked suggestion, double-space period, and no space before , . ? ! */
+    val smartPunctuation: Boolean = true,
+    /** Bubble preview while a key is pressed. */
+    val keyPopups: Boolean = true,
+    val keySound: Boolean = false,
+    /** Top bar with clipboard / emoji buttons (the settings button always stays). */
+    val toolbar: Boolean = true,
 )

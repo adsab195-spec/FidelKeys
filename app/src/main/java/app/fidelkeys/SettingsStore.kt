@@ -17,6 +17,9 @@ object SettingsStore {
     var settings by mutableStateOf(KeyboardSettings())
         private set
 
+    /** True while the focused field is a URL / browser address bar (held "." then offers .com .org ...). */
+    var urlField by mutableStateOf(false)
+
     /** Most recently used custom colors (ARGB), newest first. Shared by every color picker in the Studio. */
     var recentColors by mutableStateOf(listOf<Long>())
         private set
@@ -60,6 +63,11 @@ object SettingsStore {
         spaceMode = runCatching { SpaceMode.valueOf(prefs.getString("spaceMode2", "") ?: "") }.getOrDefault(SpaceMode.SWITCH_LANGUAGE),
         numberRow = prefs.getBoolean("numberRow", true),
         oneHanded = runCatching { OneHanded.valueOf(prefs.getString("oneHanded", "") ?: "") }.getOrDefault(OneHanded.OFF),
+        phonetic = prefs.getBoolean("phonetic", false),
+        smartPunctuation = prefs.getBoolean("smartPunct", true),
+        keyPopups = prefs.getBoolean("keyPopups", true),
+        keySound = prefs.getBoolean("keySound", false),
+        toolbar = prefs.getBoolean("toolbar", true),
     )
 
     /** Bumped when every theme was moved into the default folder; older installs get the full catalog once. */
@@ -90,6 +98,11 @@ object SettingsStore {
             .putString("spaceMode2", s.spaceMode.name)
             .putBoolean("numberRow", s.numberRow)
             .putString("oneHanded", s.oneHanded.name)
+            .putBoolean("phonetic", s.phonetic)
+            .putBoolean("smartPunct", s.smartPunctuation)
+            .putBoolean("keyPopups", s.keyPopups)
+            .putBoolean("keySound", s.keySound)
+            .putBoolean("toolbar", s.toolbar)
             .apply()
     }
 }

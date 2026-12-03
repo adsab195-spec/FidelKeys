@@ -251,6 +251,10 @@ object ThemeCatalog {
             key = 0x1AFFFFFF, fn = 0x26FFFFFF, pressed = 0x59FFFFFF, text = 0xFFFFFFFF, hint = 0xFFB9C7E0,
             accent = 0xFFE5484D, accentText = 0xFFFFFFFF, style = KeyStyle.STITCHED, shape = KeyShape.ROUNDED,
             border = 0xCCFFFFFF, functionText = 0xFFFFFFFF, spaceText = 0xFFD7E0F2, spaceAccent = 0xFFFFD27A),
+        fancy("fabric", "Fabric", Brightness.DARK, listOf(0xFF101114, 0xFF1C1D20),
+            key = 0xFF16161E, fn = 0xFF2F291F, pressed = 0xFF4A4F5C, text = 0xFFB5B5F6, hint = 0xFF8F9DCB,
+            accent = 0xFFBA9E76, accentText = 0xFFBA9E76, style = KeyStyle.STITCHED, shape = KeyShape.ROUNDED,
+            border = 0xFF333546, texture = KeyTexture.DOTS, shadow = true),
         fancy("windows_blue", "Windows Blue", Brightness.DARK, listOf(0xFF05101F, 0xFF0A2140),
             key = 0x12FFFFFF, fn = 0x08FFFFFF, pressed = 0x4D3FA9FF, text = 0xFFEAF4FF, hint = 0xFF6FA8E0,
             accent = 0xFF2D9CFF, accentText = 0xFFFFFFFF, style = KeyStyle.FLAT, shape = KeyShape.FLAT,
@@ -344,7 +348,7 @@ object ThemeCatalog {
     val defaultInstalled: Set<String> = all.map { it.id }.toSet()
     /** User-made Studio themes (set by the app's settings store). */
     @Volatile var custom: List<KeyboardThemeSpec> = emptyList()
-    const val DEFAULT_ID = "carbon_fiber"
+    const val DEFAULT_ID = "fabric"
     fun byId(id: String): KeyboardThemeSpec =
         all.firstOrNull { it.id == id } ?: custom.firstOrNull { it.id == id } ?: all.first { it.id == DEFAULT_ID }
 }

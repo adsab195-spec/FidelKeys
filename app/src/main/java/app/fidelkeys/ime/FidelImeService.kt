@@ -182,6 +182,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
                 val settings = SettingsStore.settings
                 val theme = remember(settings.themeId, settings.customThemes) { ResolvedTheme(ThemeCatalog.byId(settings.themeId)) }
                 val offer = if (settings.pasteSuggestion && !inPasswordField) paste else null
+                androidx.compose.runtime.LaunchedEffect(settings) { applySettings(settings) }
                 KeyboardRoot(keyboardState, settings, theme, clipboard.items, recents, offer, callbacks)
             }
         }
@@ -203,13 +204,15 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
         )
         inPasswordField = isPassword
+        SettingsStore.urlField = cls == InputType.TYPE_CLASS_TEXT && variation == InputType.TYPE_TEXT_VARIATION_URI
         // A copied item is only offered for a couple of minutes.
         if (SystemClock.elapsedRealtime() - pasteAt > 120_000L) paste = null
         val noPersonalization = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
 
-        controller.autocorrect = s.autocorrect && !isPassword && !codeLike &&
-            (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
-        controller.suggestionsEnabled = s.suggestions && !isPassword
+        fieldPassword = isPassword
+        fieldCodeLike = codeLike
+        fieldNoSuggest = (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        applySettings(s)
         controller.learningEnabled = !isPassword && !noPersonalization
         controller.setEthiopicDigits(s.ethiopicDigits)
 
@@ -221,6 +224,20 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
                 keyboardState.layer == Layer.CLIPBOARD -> controller.onKey(KeyAction.BackToLetters)
         }
         controller.onStartInput()
+    }
+
+    private var fieldPassword = false
+    private var fieldCodeLike = false
+    private var fieldNoSuggest = false
+
+    /** Applies toggles live (also while the keyboard is open), respecting password / email / URL fields. */
+    private fun applySettings(s: app.fidelkeys.core.KeyboardSettings) {
+        if (!::controller.isInitialized) return
+        controller.autocorrect = s.autocorrect && !fieldPassword && !fieldCodeLike && !fieldNoSuggest
+        controller.suggestionsEnabled = s.suggestions && !fieldPassword
+        controller.phoneticEnabled = s.phonetic && !fieldPassword && !fieldCodeLike
+        controller.smartPunctuation = s.smartPunctuation
+        controller.refreshSuggestions()
     }
 
     override fun onUpdateSelection(
@@ -290,6 +307,8 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     }
 
     private fun feedback() {
+        if (SettingsStore.settings.keySound)
+            getSystemService(android.media.AudioManager::class.java)?.playSoundEffect(android.media.AudioManager.FX_KEYPRESS_STANDARD)
         when (SettingsStore.settings.haptic) {
             1 -> window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             2 -> getSystemService(Vibrator::class.java)

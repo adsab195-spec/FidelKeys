@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.text.TextStyle
 import app.fidelkeys.core.Alt
+import app.fidelkeys.SettingsStore
 import app.fidelkeys.core.Alternates
 import app.fidelkeys.core.KeyAction
 import app.fidelkeys.core.KeyDef
@@ -122,10 +124,13 @@ fun KeyboardRoot(
     cb: KeyboardCallbacks,
 ) {
     val keyH = (BASE_KEY_DP * settings.keyHeightScale).dp
+    var quickOpen by remember { mutableStateOf(false) }
     val body: @Composable (Modifier) -> Unit = { m ->
-        KeyboardBody(m, state, settings, theme, keyH, clips, recents, paste, cb)
+        if (quickOpen) QuickSettingsPanel(m, settings, theme, keyH, cb) { quickOpen = false }
+        else KeyboardBody(m, state, settings, theme, keyH, clips, recents, paste, cb) { quickOpen = true }
     }
     val popups = remember { PopupController() }
+    popups.previewEnabled = settings.keyPopups
     popups.cellWpx = with(LocalDensity.current) { CELL_W.toPx() }
     CompositionLocalProvider(LocalKeyPopups provides popups) {
         Box(
@@ -176,13 +181,14 @@ private fun KeyboardBody(
     recents: List<String>,
     paste: PasteOffer?,
     cb: KeyboardCallbacks,
+    onQuickSettings: () -> Unit,
 ) {
     Column(modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp)) {
         when (state.layer) {
             Layer.AMHARIC, Layer.ENGLISH -> {
                 if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, cb)
                 else if (paste != null) PasteBar(paste, theme, cb)
-                else Toolbar(theme, cb)
+                else Toolbar(theme, settings.toolbar, onQuickSettings, cb)
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
                 if (settings.numberRow && state.layer == Layer.ENGLISH) NumberRow(state, theme, keyH, cb, settings.spaceMode)
                 val rows = if (state.layer == Layer.AMHARIC) Layouts.amharic else Layouts.english
@@ -208,9 +214,10 @@ private fun KeyboardBody(
 // ---------------------------------------------------------------- top bars
 
 @Composable
-private fun Toolbar(theme: ResolvedTheme, cb: KeyboardCallbacks) {
+private fun Toolbar(theme: ResolvedTheme, full: Boolean, onQuickSettings: () -> Unit, cb: KeyboardCallbacks) {
     Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
-        ToolbarButton(Glyph.SETTINGS, theme) { cb.onOpenApp("SETTINGS") }
+        ToolbarButton(Glyph.SETTINGS, theme) { onQuickSettings() }
+        if (!full) return@Row
         ToolbarButton(Glyph.CLIPBOARD, theme) { cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
         ToolbarButton(Glyph.EMOJI, theme) { cb.onKey(KeyAction.ToLayer(Layer.EMOJI)) }
     }
@@ -407,7 +414,8 @@ private fun RowScope.KeyButton(
     val showPreview = def.kind == KeyKind.LETTER && label.isNotEmpty() &&
         (def.action is KeyAction.Text || def.action is KeyAction.Syllable)
     val upper = state.layer == Layer.ENGLISH && state.shift != ShiftState.OFF
-    val alts = remember(def, upper) { Alternates.forKey(def, upper) }
+    val urlField = SettingsStore.urlField
+    val alts = remember(def, upper, urlField) { Alternates.forKey(def, upper, urlField) }
     val curPreview by rememberUpdatedState(if (showPreview) label else null)
     val curAlts by rememberUpdatedState(alts)
     val spaceDrag = remember { mutableFloatStateOf(0f) }

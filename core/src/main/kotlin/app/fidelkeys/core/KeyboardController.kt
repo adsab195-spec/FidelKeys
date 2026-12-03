@@ -25,6 +25,10 @@ class KeyboardController(
     var autocorrect = true
     var suggestionsEnabled = true
     var learningEnabled = true
+    /** Latin -> Amharic on the English layer. Raw text stays available as the first suggestion and via backspace. */
+    var phoneticEnabled = false
+    /** Auto-space after suggestions, double-space period, tidy space before punctuation. */
+    var smartPunctuation = true
 
     var state = KeyboardState()
         private set
@@ -115,8 +119,8 @@ class KeyboardController(
     fun onSuggestionPicked(word: String) {
         val (typed, prev) = splitContext(sink.textBefore(60))
         if (typed.isNotEmpty()) sink.deleteBefore(typed.length)
-        sink.commit("$word ")
-        if (learningEnabled) predictor.learn(state.language, word, prev)
+        sink.commit(if (smartPunctuation) "$word " else word)
+        if (learningEnabled) predictor.learn(langOf(word), word, prev)
         undo = null; lastSpaceAt = 0
         afterEdit()
     }
@@ -125,6 +129,11 @@ class KeyboardController(
         if (!suggestionsEnabled) { set(state.copy(suggestions = emptyList())); return }
         val (word, prev) = splitContext(sink.textBefore(60))
         val lang = state.language
+        if (phonetic(word)) {
+            val am = Phonetic.candidates(predictor, word, prev, SUGGESTION_COUNT)
+            set(state.copy(suggestions = (listOf(word) + am).distinct().take(SUGGESTION_COUNT + 1)))
+            return
+        }
         val list = if (word.isEmpty()) predictor.nextWords(lang, prev, SUGGESTION_COUNT)
         else (listOf(word) + predictor.suggest(lang, word, prev, SUGGESTION_COUNT).filter { it != word }).take(SUGGESTION_COUNT + 1)
         set(state.copy(suggestions = list))
@@ -144,6 +153,8 @@ class KeyboardController(
         var t = raw
         if (state.ethiopicDigits && raw.length == 1 && raw[0] in '1'..'9') t = EthiopicNumerals.digit(raw[0] - '0').toString()
         if (state.layer == Layer.ENGLISH && state.shift != ShiftState.OFF && t.length == 1 && t[0].isLetter()) t = t.uppercase()
+        if (smartPunctuation && t.length == 1 && t[0] in ",.;:!?።፣፤፧" && sink.textBefore(2).let { it.length == 2 && it[1] == ' ' && it[0].isLetterOrDigit() })
+            sink.deleteBefore(1)
         if (isSeparator(t)) finishWord(t)
         sink.commit(t)
         lastSpaceAt = 0
@@ -155,7 +166,7 @@ class KeyboardController(
 
     private fun space() {
         val now = clock()
-        if (lastSpaceAt != 0L && now - lastSpaceAt < 500) {
+        if (smartPunctuation && lastSpaceAt != 0L && now - lastSpaceAt < 500) {
             val before = sink.textBefore(2)
             if (before.length == 2 && before[1] == ' ' && before[0].isLetterOrDigit()) {
                 sink.deleteBefore(1)
@@ -193,6 +204,16 @@ class KeyboardController(
         val (word, prev) = splitContext(before)
         if (word.isEmpty()) return
         val lang = state.language
+        if (phonetic(word)) {
+            val fix = Phonetic.candidates(predictor, word, prev, 1).firstOrNull()
+            if (fix != null) {
+                sink.deleteBefore(word.length)
+                sink.commit(fix)
+                undo = Undo(word, fix, sep) // backspace right after brings the Latin text back
+                if (learningEnabled) predictor.learn(Lang.AM, fix, prev)
+                return
+            }
+        }
         if (autocorrect && lang == Lang.EN && mayAutocorrect(word, before.dropLast(word.length))) {
             val fix = predictor.autocorrect(Lang.EN, word)
             if (fix != null) {
@@ -204,6 +225,12 @@ class KeyboardController(
         }
         if (learningEnabled) predictor.learn(lang, word, prev)
     }
+
+    private fun phonetic(word: String) =
+        phoneticEnabled && state.layer == Layer.ENGLISH && state.letterLayer == Layer.ENGLISH && Phonetic.isLatinWord(word)
+
+    private fun langOf(word: String) =
+        if (word.any { it.code in 0x1200..0x137F }) Lang.AM else state.language
 
     private fun toggleShift() {
         val now = clock()

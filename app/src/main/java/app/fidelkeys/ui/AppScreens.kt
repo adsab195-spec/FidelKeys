@@ -180,8 +180,17 @@ private fun SettingsScreen() {
             }
         }
 
+        ToggleRow("Phonetic Latin → Amharic (type \"dehina\" to get ደህና; English layer)", s.phonetic) { v -> SettingsStore.update { copy(phonetic = v) } }
+        Text(
+            "Tap the first suggestion to keep your Latin text, or press backspace right after a conversion to undo it.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         ToggleRow("Autocorrect (English)", s.autocorrect) { v -> SettingsStore.update { copy(autocorrect = v) } }
-        ToggleRow("Suggestions", s.suggestions) { v -> SettingsStore.update { copy(suggestions = v) } }
+        ToggleRow("Word prediction & next-word suggestions", s.suggestions) { v -> SettingsStore.update { copy(suggestions = v) } }
+        ToggleRow("Auto-space & smart punctuation", s.smartPunctuation) { v -> SettingsStore.update { copy(smartPunctuation = v) } }
+        ToggleRow("Key popups (character preview)", s.keyPopups) { v -> SettingsStore.update { copy(keyPopups = v) } }
+        ToggleRow("Key sound", s.keySound) { v -> SettingsStore.update { copy(keySound = v) } }
+        ToggleRow("Toolbar (clipboard & emoji buttons)", s.toolbar) { v -> SettingsStore.update { copy(toolbar = v) } }
         ToggleRow("Paste suggestion (after copy / screenshot)", s.pasteSuggestion) { v -> SettingsStore.update { copy(pasteSuggestion = v) } }
         ToggleRow("Clipboard history", s.clipboard) { v -> SettingsStore.update { copy(clipboard = v) } }
         ToggleRow("Number row above the English letters (1 2 3 …)", s.numberRow) { v -> SettingsStore.update { copy(numberRow = v) } }

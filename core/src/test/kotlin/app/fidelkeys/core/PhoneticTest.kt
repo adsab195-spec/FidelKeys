@@ -1,0 +1,40 @@
+package app.fidelkeys.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class PhoneticTest {
+    private val predictor = Predictor().apply { loadWords(Lang.AM, listOf("ደህና 500", "ነኝ 900", "ሰላም 800")) }
+
+    @Test fun transliterates() {
+        assertEquals("ሰላም", Phonetic.transliterate("selam"))
+        assertEquals("ነኝ", Phonetic.transliterate("negn"))
+    }
+
+    @Test fun looseSpellingFindsDictionaryWord() {
+        assertEquals("ደህና", Phonetic.candidates(predictor, "dehina").first())
+        assertEquals("ነኝ", Phonetic.candidates(predictor, "negn").first())
+    }
+
+    @Test fun controllerConvertsOnSpaceAndBackspaceRestoresLatin() {
+        val sink = FakeSink()
+        val c = KeyboardController(sink, predictor) { 1000L }
+        c.onKey(KeyAction.ToLayer(Layer.ENGLISH)); c.phoneticEnabled = true
+        "dehina".forEach { c.onKey(KeyAction.Text(it.toString())) }
+        assertEquals("dehina", c.state.suggestions.first())
+        c.onKey(KeyAction.Space)
+        assertEquals("ደህና ", sink.text.toString())
+        c.onKey(KeyAction.Backspace)
+        assertTrue(sink.text.toString().startsWith("dehina"))
+    }
+
+    @Test fun offMeansRawLatin() {
+        val sink = FakeSink()
+        val c = KeyboardController(sink, predictor) { 1000L }
+        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
+        "dehina".forEach { c.onKey(KeyAction.Text(it.toString())) }
+        c.onKey(KeyAction.Space)
+        assertEquals("dehina ", sink.text.toString())
+    }
+}

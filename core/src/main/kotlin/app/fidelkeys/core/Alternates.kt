@@ -18,8 +18,11 @@ object Alternates {
         "l" to "ł", "d" to "ð", "g" to "ğ",
     ).mapValues { words(it.value) }
 
+    /** Domain endings offered only when the held "." key is in a browser address bar / URL field. */
+    private val DOMAINS = words(".com .org .net .edu .gov .io")
+
     private val PUNCT: Map<String, List<String>> = mapOf(
-        "," to "; : ' \" ፣ ፤", "." to ".com .org .net .edu .gov .io … ።", "፣" to "፤ ፥ ፦ ፧ ፨ ፡", "።" to "፡ ፠ ! ? …",
+        "," to "; : ' \" ፣ ፤", "." to "… ።", "፣" to "፤ ፥ ፦ ፧ ፨ ፡", "።" to "፡ ፠ ! ? …",
         "?" to "¿ ፧ ‽", "!" to "¡ ‼", "-" to "– — • _", "_" to "-", "'" to "‘ ’ ‚ ′", "\"" to "“ ” „ « »",
         "$" to "€ £ ¥ ¢ ₿", "=" to "≠ ≈ ≤ ≥", "+" to "± × ÷", "/" to "\\ | ÷", "(" to "[ { <", ")" to "] } >",
         "@" to "© ® ™", "&" to "§ ¶", "#" to "№ %", ":" to "; ፦", ";" to ": ፤", "*" to "† ‡ ★",
@@ -38,7 +41,7 @@ object Alternates {
         'ገ' to "ጘ",        // ገ -> ጘ
     )
 
-    fun forKey(def: KeyDef, upper: Boolean = false): List<Alt> {
+    fun forKey(def: KeyDef, upper: Boolean = false, urlField: Boolean = false): List<Alt> {
         val out = ArrayList<Alt>()
         def.longPressAction?.let { out += Alt(labelOf(it), it) } // existing digit / syllable shortcut stays first
 
@@ -49,6 +52,7 @@ object Alternates {
             }
             is KeyAction.Text -> {
                 val key = a.text
+                if (urlField && key == ".") return DOMAINS.map { Alt(it, KeyAction.Text(it)) }
                 EN_ACCENTS[key.lowercase()]?.forEach { v ->
                     val shown = if (upper) v.uppercase().takeIf { it.length == v.length } ?: v else v
                     out += Alt(shown, KeyAction.Text(shown))
