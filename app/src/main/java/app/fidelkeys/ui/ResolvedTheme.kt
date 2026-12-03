@@ -46,7 +46,12 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
     private val palette: List<Color> = spec.palette.map { Color(it) }
     private val keyTop = if (spec.keyTop != 0L) Color(spec.keyTop) else lerp(key, Color.White, 0.14f)
     private val keyEdge = if (spec.keyEdge != 0L) Color(spec.keyEdge) else lerp(key, Color.Black, 0.45f)
-    private val border = if (spec.border != 0L) Color(spec.border) else null
+    // OUTLINE / STITCHED need a line color; when the theme has none, derive a visible one so the style never looks like plain FLAT.
+    private val border: Color? = when {
+        spec.border != 0L -> Color(spec.border)
+        spec.keyStyle == KeyStyle.OUTLINE || spec.keyStyle == KeyStyle.STITCHED -> lerp(key, text, 0.6f).copy(alpha = 1f)
+        else -> null
+    }
 
     private val flatStyle = spec.keyStyle == KeyStyle.FLAT || spec.keyStyle == KeyStyle.OUTLINE || spec.keyStyle == KeyStyle.STITCHED
 

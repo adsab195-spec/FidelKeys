@@ -128,6 +128,8 @@ fun StudioScreen() {
 private fun StudioEditor(initial: KeyboardThemeSpec, onCancel: () -> Unit, onSave: (KeyboardThemeSpec) -> Unit) {
     var t by remember { mutableStateOf(initial) }
     var full by remember { mutableStateOf(false) }
+    @Composable fun colorField(label: String, value: Long, optional: Boolean = false, edit: KeyboardThemeSpec.(Long) -> KeyboardThemeSpec) =
+        ColorField(label, value, optional, preview = { c -> t.edit(c) }) { t = t.edit(it) }
     Column(Modifier.fillMaxSize()) {
         StudioPreview(t, full, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         TextButton({ full = !full }, Modifier.align(Alignment.CenterHorizontally)) { Text(if (full) "Show fewer keys" else "View full keyboard") }
@@ -162,7 +164,7 @@ private fun StudioEditor(initial: KeyboardThemeSpec, onCancel: () -> Unit, onSav
 
             Section("Background (1 color = solid, more = gradient)")
             t.background.forEachIndexed { i, c ->
-                ColorField("Background ${i + 1}", c) { v -> t = t.copy(background = t.background.toMutableList().also { it[i] = v }) }
+                colorField("Background ${i + 1}", c) { copy(background = background.toMutableList().also { l -> l[i] = it }) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (t.background.size < 4) OutlinedButton({ t = t.copy(background = t.background + t.background.last()) }) { Text("Add color") }
@@ -170,16 +172,16 @@ private fun StudioEditor(initial: KeyboardThemeSpec, onCancel: () -> Unit, onSav
             }
 
             Section("Colors")
-            ColorField("Key", t.key) { t = t.copy(key = it) }
-            ColorField("Function key", t.keyFunction) { t = t.copy(keyFunction = it) }
-            ColorField("Pressed", t.keyPressed) { t = t.copy(keyPressed = it) }
-            ColorField("Text", t.text) { t = t.copy(text = it) }
-            ColorField("Hint", t.hint) { t = t.copy(hint = it) }
-            ColorField("Accent (enter key)", t.accent) { t = t.copy(accent = it) }
-            ColorField("Accent text", t.accentText) { t = t.copy(accentText = it) }
-            ColorField("Key top (3D / gradient, optional)", t.keyTop, optional = true) { t = t.copy(keyTop = it) }
-            ColorField("Key edge (3D lip, optional)", t.keyEdge, optional = true) { t = t.copy(keyEdge = it) }
-            ColorField("Border (outline / stitched, optional)", t.border, optional = true) { t = t.copy(border = it) }
+            colorField("Key", t.key) { copy(key = it) }
+            colorField("Function key", t.keyFunction) { copy(keyFunction = it) }
+            colorField("Pressed", t.keyPressed) { copy(keyPressed = it) }
+            colorField("Text", t.text) { copy(text = it) }
+            colorField("Hint", t.hint) { copy(hint = it) }
+            colorField("Accent (enter key)", t.accent) { copy(accent = it) }
+            colorField("Accent text", t.accentText) { copy(accentText = it) }
+            colorField("Key top (3D / gradient, optional)", t.keyTop, optional = true) { copy(keyTop = it) }
+            colorField("Key edge (3D lip, optional)", t.keyEdge, optional = true) { copy(keyEdge = it) }
+            colorField("Border (outline / stitched, optional)", t.border, optional = true) { copy(border = it) }
             Spacer(Modifier.height(8.dp))
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,7 +210,7 @@ private fun Switch2(label: String, v: Boolean, on: (Boolean) -> Unit) {
 private fun toHex(v: Long) = "%06X".format(v and 0xFFFFFFL)
 
 @Composable
-private fun ColorField(label: String, value: Long, optional: Boolean = false, onChange: (Long) -> Unit) {
+private fun ColorField(label: String, value: Long, optional: Boolean = false, preview: (Long) -> KeyboardThemeSpec, onChange: (Long) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val auto = value == 0L
     Row(
@@ -220,7 +222,10 @@ private fun ColorField(label: String, value: Long, optional: Boolean = false, on
         Text(label, Modifier.weight(1f))
         Text(if (auto) "Auto" else "Change", style = MaterialTheme.typography.labelMedium)
     }
-    if (open) ColorPickerDialog(label, if (auto) 0xFF808080L else value, optional, { open = false }) { onChange(it); open = false }
+    if (open) ColorPickerDialog(label, if (auto) 0xFF808080L else value, optional, preview, { open = false }) {
+        if (it != 0L) SettingsStore.addRecentColor(it)
+        onChange(it); open = false
+    }
 }
 
 private val SWATCHES = listOf(
@@ -229,7 +234,7 @@ private val SWATCHES = listOf(
 )
 
 @Composable
-private fun ColorPickerDialog(title: String, start: Long, optional: Boolean, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+private fun ColorPickerDialog(title: String, start: Long, optional: Boolean, preview: (Long) -> KeyboardThemeSpec, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
     val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV((start or 0xFF000000L).toInt(), it) } }
     var hue by remember { mutableStateOf(hsv[0]) }
     var sat by remember { mutableStateOf(hsv[1]) }
@@ -242,7 +247,9 @@ private fun ColorPickerDialog(title: String, start: Long, optional: Boolean, onD
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Live preview: the keyboard updates while you drag, using the color currently picked.
+                StudioPreview(preview(current.toArgb().toLong() and 0xFFFFFFFFL), false, Modifier.fillMaxWidth())
                 var box by remember { mutableStateOf(IntSize(1, 1)) }
                 fun satVal(p: Offset) { sat = (p.x / box.width).coerceIn(0f, 1f); v = 1f - (p.y / box.height).coerceIn(0f, 1f) }
                 Box(
@@ -291,6 +298,16 @@ private fun ColorPickerDialog(title: String, start: Long, optional: Boolean, onD
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SWATCHES.drop(8).forEach { c -> Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(c)).border(1.dp, Color.Gray, CircleShape).clickable { setFrom(c) }) }
+                }
+                val recent = SettingsStore.recentColors
+                if (recent.isNotEmpty()) {
+                    Text("Recent", style = MaterialTheme.typography.labelMedium)
+                    recent.chunked(8).forEach { rowColors ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowColors.forEach { c -> Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(c)).border(1.dp, Color.Gray, CircleShape).clickable { setFrom(c) }) }
+                            repeat(8 - rowColors.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(current).border(1.dp, Color.Gray, RoundedCornerShape(8.dp)))

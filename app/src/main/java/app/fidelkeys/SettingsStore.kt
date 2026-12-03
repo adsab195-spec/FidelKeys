@@ -17,9 +17,20 @@ object SettingsStore {
     var settings by mutableStateOf(KeyboardSettings())
         private set
 
+    /** Most recently used custom colors (ARGB), newest first. Shared by every color picker in the Studio. */
+    var recentColors by mutableStateOf(listOf<Long>())
+        private set
+
+    fun addRecentColor(color: Long) {
+        val c = color and 0xFFFFFFFFL
+        recentColors = (listOf(c) + recentColors.filter { it != c }).take(16)
+        prefs.edit().putString("recentColors", recentColors.joinToString(",")).apply()
+    }
+
     fun init(context: Context) {
         if (::prefs.isInitialized) return
         prefs = context.applicationContext.getSharedPreferences("fidelkeys", Context.MODE_PRIVATE)
+        recentColors = prefs.getString("recentColors", null).orEmpty().split(',').mapNotNull { it.toLongOrNull() }
         settings = read()
     }
 
