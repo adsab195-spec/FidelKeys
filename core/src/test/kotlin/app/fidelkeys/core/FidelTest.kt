@@ -35,3 +35,30 @@ class FidelTest {
         assertEquals(s(0x1369), EthiopicNumerals.fromInt(1))                          // ፩
     }
 }
+
+class AlternatesTest {
+    private fun key(id: String) = (Layouts.amharic + Layouts.english + Layouts.symbols.flatten()).flatten().first { it.id == id }
+
+    @Test fun englishVowelsHaveAccentsAndUppercaseFollowsShift() {
+        val lower = Alternates.forKey(key("ea")).map { it.label }
+        assertTrue("á" in lower)
+        val upper = Alternates.forKey(key("ea"), upper = true).map { it.label }
+        assertTrue("Á" in upper)
+    }
+
+    @Test fun topRowKeepsDigitFirst() {
+        assertEquals("1", Alternates.forKey(key("eq")).first().label)
+    }
+
+    @Test fun amharicHomophonesAndLabiovelars() {
+        val ha = Alternates.forKey(key("s${0x1200}")).map { it.label }
+        assertEquals(s(0x1280), ha.first())   // ኀ first (existing long-press)
+        assertTrue(s(0x1210) in ha)           // ሐ
+        val ka = Alternates.forKey(key("s${0x12A8}")).map { it.label }
+        assertTrue(s(0x12B3) in ka)           // ኳ
+    }
+
+    @Test fun neverMoreThanSeven() {
+        assertTrue((Layouts.amharic + Layouts.english).flatten().all { Alternates.forKey(it).size <= 7 })
+    }
+}

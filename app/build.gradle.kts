@@ -18,7 +18,18 @@ android {
 
     // Optional release signing: CI passes these via env vars (see .github/workflows/build.yml).
     val ksPath = System.getenv("KEYSTORE_PATH")
+    // One fixed key shared by every build (committed in /signing). Android only lets an app be updated in place
+    // when the new APK is signed with the SAME key, so a key that changes per build forces an uninstall.
+    val sharedKs = rootProject.file("signing/fidelkeys.jks")
     signingConfigs {
+        if (sharedKs.exists()) {
+            create("shared") {
+                storeFile = sharedKs
+                storePassword = "fidelkeys"
+                keyAlias = "fidelkeys"
+                keyPassword = "fidelkeys"
+            }
+        }
         if (ksPath != null && file(ksPath).exists()) {
             create("release") {
                 storeFile = file(ksPath)
@@ -31,6 +42,7 @@ android {
 
     buildTypes {
         debug {
+            signingConfig = signingConfigs.findByName("shared") ?: signingConfigs.getByName("debug")
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
@@ -38,8 +50,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // No keystore supplied -> sign with the debug key so the APK is still installable.
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Your own release key (CI secrets) if given, else the fixed shared key, never a throw-away debug key.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.findByName("shared")
+                ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -58,6 +71,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation-core")
     implementation("androidx.compose.material3:material3")
 
     implementation("androidx.activity:activity-compose:1.9.2")

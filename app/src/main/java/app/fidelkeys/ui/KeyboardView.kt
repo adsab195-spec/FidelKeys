@@ -1,5 +1,7 @@
 package app.fidelkeys.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
@@ -46,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.text.TextStyle
+import app.fidelkeys.core.Alt
+import app.fidelkeys.core.Alternates
 import app.fidelkeys.core.KeyAction
 import app.fidelkeys.core.KeyDef
 import app.fidelkeys.core.KeyKind
@@ -99,17 +110,25 @@ fun KeyboardRoot(
     val body: @Composable (Modifier) -> Unit = { m ->
         KeyboardBody(m, state, settings, theme, keyH, clips, recents, paste, cb)
     }
-    Box(Modifier.fillMaxWidth().background(theme.background)) {
-        when (settings.oneHanded) {
-            OneHanded.OFF -> body(Modifier.fillMaxWidth())
-            OneHanded.LEFT -> Row {
-                body(Modifier.weight(0.84f))
-                OneHandRail(Modifier.weight(0.16f), theme, cb, flipTo = OneHanded.RIGHT)
+    val popups = remember { PopupController() }
+    popups.cellWpx = with(LocalDensity.current) { CELL_W.toPx() }
+    CompositionLocalProvider(LocalKeyPopups provides popups) {
+        Box(
+            Modifier.fillMaxWidth().background(theme.background)
+                .onSizeChanged { popups.rootWidthPx = it.width.toFloat() },
+        ) {
+            when (settings.oneHanded) {
+                OneHanded.OFF -> body(Modifier.fillMaxWidth())
+                OneHanded.LEFT -> Row {
+                    body(Modifier.weight(0.84f))
+                    OneHandRail(Modifier.weight(0.16f), theme, cb, flipTo = OneHanded.RIGHT)
+                }
+                OneHanded.RIGHT -> Row {
+                    OneHandRail(Modifier.weight(0.16f), theme, cb, flipTo = OneHanded.LEFT)
+                    body(Modifier.weight(0.84f))
+                }
             }
-            OneHanded.RIGHT -> Row {
-                OneHandRail(Modifier.weight(0.16f), theme, cb, flipTo = OneHanded.LEFT)
-                body(Modifier.weight(0.84f))
-            }
+            PopupOverlay(popups, theme)
         }
     }
 }
@@ -155,9 +174,9 @@ private fun KeyboardBody(
             }
             Layer.SYMBOLS -> {
                 SymbolStrip(state, theme, recents, cb)
-                Layouts.symbols[state.symbolPage].forEach { KeyRow(it, state, theme, keyH, cb, settings.spaceMode) }
-                // keep height equal to the letter layers
-                Spacer(Modifier.height(BAR_H))
+                // Taller rows instead of an empty strip: same overall height as the Amharic layer, no dead space.
+                val symH = keyH + BAR_H / 4
+                Layouts.symbols[state.symbolPage].forEach { KeyRow(it, state, theme, symH, cb, settings.spaceMode) }
             }
             Layer.EMOJI -> EmojiPanel(state, theme, keyH, recents, cb)
             Layer.CLIPBOARD -> ClipboardPanel(state, theme, keyH, clips, cb)
@@ -174,7 +193,6 @@ private fun Toolbar(theme: ResolvedTheme, cb: KeyboardCallbacks) {
         ToolbarButton(Glyph.THEMES, theme) { cb.onOpenApp("THEMES") }
         ToolbarButton(Glyph.CLIPBOARD, theme) { cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
         ToolbarButton(Glyph.EMOJI, theme) { cb.onKey(KeyAction.ToLayer(Layer.EMOJI)) }
-        ToolbarButton(Glyph.ONE_HAND, theme) { cb.onCycleOneHanded() }
     }
 }
 
@@ -301,6 +319,9 @@ private fun RowScope.KeyButton(
     val pressed = remember { mutableStateOf(false) }
     val curCb by rememberUpdatedState(cb)
     val curSpaceMode by rememberUpdatedState(spaceMode)
+    val popups = LocalKeyPopups.current
+    val bounds = remember { arrayOf(Rect.Zero) }
+    val press by animateFloatAsState(if (pressed.value) 1f else 0f, tween(if (pressed.value) 40 else 160), label = "press")
 
     val shiftOn = def.action is KeyAction.Shift && state.shift != ShiftState.OFF
     val fill = when (def.kind) {
@@ -321,21 +342,30 @@ private fun RowScope.KeyButton(
         else -> def.labelFor(state)
     }
 
+    // Bubble preview for ordinary character keys; hold popup for keys that have alternates.
+    val showPreview = def.kind == KeyKind.LETTER && label.isNotEmpty() &&
+        (def.action is KeyAction.Text || def.action is KeyAction.Syllable)
+    val upper = state.layer == Layer.ENGLISH && state.shift != ShiftState.OFF
+    val alts = remember(def, upper) { Alternates.forKey(def, upper) }
+    val curPreview by rememberUpdatedState(if (showPreview) label else null)
+    val curAlts by rememberUpdatedState(alts)
+
     val input = Modifier.pointerInput(def) {
         when (def.action) {
             KeyAction.Backspace -> backspaceGesture(pressed) { curCb }
             KeyAction.Space -> spaceGesture(pressed, { curCb }, { curSpaceMode })
-            else -> tapGesture(
-                pressed, { curCb },
+            else -> keyGesture(
+                pressed, { curCb }, popups, { bounds[0] }, { curPreview }, { curAlts },
                 onTap = { curCb.onKey(def.action) },
-                onLong = def.longPressAction?.let { la -> { curCb.onKey(la) } },
+                onAlt = { curCb.onKey(it) },
             )
         }
     }
 
     Box(
         Modifier.weight(def.weight).height(keyH).padding(horizontal = 2.5.dp, vertical = 3.5.dp)
-            .drawBehind { with(theme) { drawKey(fill, pressed.value) } }
+            .drawBehind { with(theme) { drawKey(fill, press) } }
+            .onGloballyPositioned { bounds[0] = it.boundsInRoot() }
             .then(input),
         contentAlignment = Alignment.Center,
     ) {
@@ -362,9 +392,10 @@ private fun RowScope.SmallKey(
     val curCb by rememberUpdatedState(cb)
     val curTap by rememberUpdatedState(onTap)
     val fill = if (active) theme.accent else theme.keyFunction
+    val press by animateFloatAsState(if (pressed.value) 1f else 0f, tween(if (pressed.value) 40 else 160), label = "press")
     Box(
         Modifier.weight(1f).fillMaxSize().padding(horizontal = 2.5.dp, vertical = 4.dp)
-            .drawBehind { with(theme) { drawKey(fill, pressed.value) } }
+            .drawBehind { with(theme) { drawKey(fill, press) } }
             .pointerInput(Unit) { tapGesture(pressed, { curCb }, onTap = { curTap() }, onLong = null) },
         contentAlignment = Alignment.Center,
     ) {
@@ -408,6 +439,62 @@ private suspend fun PointerInputScope.tapGesture(
         onLongPress = onLong?.let { l -> { _ -> l() } },
         onTap = { onTap() },
     )
+}
+
+/**
+ * Tap = type (with a bubble preview while pressed). Press-and-hold opens the alternates popup; slide to choose and
+ * release to commit (releasing without sliding commits the first one).
+ */
+private suspend fun PointerInputScope.keyGesture(
+    pressed: MutableState<Boolean>,
+    cb: () -> KeyboardCallbacks,
+    popups: PopupController?,
+    bounds: () -> Rect,
+    preview: () -> String?,
+    alts: () -> List<Alt>,
+    onTap: () -> Unit,
+    onAlt: (KeyAction) -> Unit,
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        pressed.value = true
+        cb().onKeyFeedback()
+        val label = preview()
+        if (label != null) popups?.preview(bounds(), label)
+
+        var cancelled = false
+        val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            cancelled = waitForUpOrCancellation() == null
+            true
+        }
+        when {
+            released == null -> { // long press
+                val options = alts()
+                if (options.isNotEmpty()) {
+                    popups?.alternates(bounds(), label ?: "", options)
+                    var sel = 0
+                    var commit = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        ch.consume()
+                        if (!ch.pressed) { commit = true; break }
+                        sel = popups?.indexAt(bounds().left + ch.position.x, bounds(), options.size) ?: 0
+                        popups?.select(sel)
+                    }
+                    popups?.hide()
+                    if (commit) onAlt(options[sel].action)
+                } else {
+                    val up = waitForUpOrCancellation()
+                    if (up != null) onTap()
+                    popups?.release()
+                }
+            }
+            cancelled -> popups?.hide()
+            else -> { onTap(); popups?.release() }
+        }
+        pressed.value = false
+    }
 }
 
 /** Delete on touch, repeat while held, and glide left to delete continuously. */

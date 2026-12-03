@@ -103,7 +103,7 @@ jobs:
       # Optional: add these 4 repository secrets to sign the release APK with your own key.
       #   ANDROID_KEYSTORE_BASE64 (base64 of your .jks), ANDROID_KEYSTORE_PASSWORD,
       #   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
-      # Without them the release APK is signed with the debug key (still installable).
+      # Without them the APKs are signed with the fixed key in /signing, so new versions always update in place.
       - name: Decode keystore (if provided)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

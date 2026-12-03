@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import app.fidelkeys.core.Brightness
 import app.fidelkeys.core.KeyShape
@@ -47,11 +48,11 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
         return CornerRadius(r, r)
     }
 
-    /** Flat, crisp key surface that sinks slightly while pressed. */
-    fun DrawScope.drawKey(fill: Color, pressed: Boolean) {
-        val s = if (pressed) 0.95f else 1f
+    /** Flat, crisp key surface; [t] (0..1) is the animated press amount: shrinks slightly and brightens. */
+    fun DrawScope.drawKey(fill: Color, t: Float) {
+        val s = 1f - 0.07f * t
         scale(s, s, pivot = center) {
-            drawRoundRect(if (pressed) keyPressed else fill, cornerRadius = corner())
+            drawRoundRect(lerp(fill, keyPressed, t), cornerRadius = corner())
         }
     }
 }
