@@ -1,6 +1,9 @@
 package app.fidelkeys.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,15 +72,29 @@ internal fun QuickSettingsPanel(
 
 @Composable
 private fun RowScope.Tile(t: Toggle, on: Boolean, theme: ResolvedTheme, onTap: () -> Unit) {
-    val bg = if (on) theme.accent else theme.key
-    val fg = if (on) theme.accentText else theme.text
+    val shape = RoundedCornerShape(18.dp)
+    // Text and icons always use the theme's normal text color (readable on every theme); only the
+    // accent outline, icon badge and mini switch show the state.
     Column(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(bg).clickable { onTap() },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        Modifier.weight(1f).fillMaxHeight().clip(shape)
+            .background(theme.key)
+            .border(if (on) 2.dp else 1.dp, if (on) theme.accent else theme.text.copy(alpha = 0.12f), shape)
+            .clickable { onTap() }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Label(t.icon, fg, 22.sp, weight = FontWeight.Medium)
-        Label(t.label, fg, 11.sp, Modifier.padding(top = 4.dp))
-        Label(if (on) "ON" else "OFF", fg.copy(alpha = 0.7f), 10.sp, Modifier.padding(top = 2.dp))
+        Box(
+            Modifier.size(34.dp).clip(CircleShape)
+                .background(if (on) theme.accent.copy(alpha = 0.30f) else theme.text.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center,
+        ) { Label(t.icon, theme.text, 17.sp, weight = FontWeight.Medium) }
+        Label(t.label, theme.text, 12.sp, maxLines = 1)
+        // mini switch
+        Box(
+            Modifier.width(34.dp).height(18.dp).clip(CircleShape)
+                .background(if (on) theme.accent else theme.text.copy(alpha = 0.25f)).padding(2.dp),
+            contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+        ) { Box(Modifier.size(14.dp).clip(CircleShape).background(if (on) theme.accentText.copy(alpha = 1f).takeIf { it != theme.accent } ?: Color.White else Color.White)) }
     }
 }
 
