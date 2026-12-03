@@ -40,6 +40,8 @@ data class KeyboardState(
     val ethiopicDigits: Boolean = false,
     val pendingBase: Char? = null,
     val showLabiovelars: Boolean = false,
+    /** True once a form was picked from the strip: the strip stays open and further picks are appended. */
+    val stripSticky: Boolean = false,
     val suggestions: List<String> = emptyList(),
 ) {
     val language: Lang get() = if (letterLayer == Layer.ENGLISH) Lang.EN else Lang.AM

@@ -1,13 +1,14 @@
 package app.fidelkeys.core
 
-enum class KeyShape { ROUNDED, PILL, FLAT, BUBBLE }
+/** CIRCLE = round typewriter keys (narrow keys become true circles, wide keys such as the space bar stay pills). */
+enum class KeyShape { ROUNDED, PILL, FLAT, BUBBLE, CIRCLE }
 
 /**
  * How a key face is painted.
  * FLAT = one color; GRADIENT = soft top-to-bottom shading; RAISED = shaded face on a darker lip (3D, like a physical key);
- * OUTLINE = flat face with a colored border (neon / glass looks).
+ * OUTLINE = flat face with a colored border (neon / glass looks); STITCHED = flat face with a dashed border (denim seam).
  */
-enum class KeyStyle { FLAT, GRADIENT, RAISED, OUTLINE }
+enum class KeyStyle { FLAT, GRADIENT, RAISED, OUTLINE, STITCHED }
 enum class ThemeCategory { COLOR, PLAIN }
 enum class Brightness { LIGHT, DARK, AMOLED }
 
@@ -225,6 +226,24 @@ object ThemeCatalog {
             accent = 0xFFFFFFFF, accentText = 0xFF5A1850, style = KeyStyle.OUTLINE, shape = KeyShape.BUBBLE,
             border = 0x66FFFFFF),
 
+        // ---- Style-pack themes: cocoa, denim, windows blue, retro typewriter ----
+        fancy("cocoa", "Cocoa Rounded", Brightness.DARK, listOf(0xFF141012, 0xFF1D1517),
+            key = 0xFF5A3A33, fn = 0xFF2B1F20, pressed = 0xFF8A5E52, text = 0xFFFFEDE6, hint = 0xFFD2AFA4,
+            accent = 0xFFE59A84, accentText = 0xFF2B0F08, style = KeyStyle.GRADIENT, shape = KeyShape.ROUNDED,
+            keyTop = 0xFF6E4840, functionText = 0xFFFFEDE6, spaceText = 0xFFEBC9BE, spaceAccent = 0xFFFFB9A3),
+        fancy("denim", "Denim Stitch", Brightness.DARK, listOf(0xFF1B2D4D, 0xFF223A63),
+            key = 0x1AFFFFFF, fn = 0x26FFFFFF, pressed = 0x59FFFFFF, text = 0xFFFFFFFF, hint = 0xFFB9C7E0,
+            accent = 0xFFE5484D, accentText = 0xFFFFFFFF, style = KeyStyle.STITCHED, shape = KeyShape.ROUNDED,
+            border = 0xCCFFFFFF, functionText = 0xFFFFFFFF, spaceText = 0xFFD7E0F2, spaceAccent = 0xFFFFD27A),
+        fancy("windows_blue", "Windows Blue", Brightness.DARK, listOf(0xFF05101F, 0xFF0A2140),
+            key = 0x12FFFFFF, fn = 0x08FFFFFF, pressed = 0x4D3FA9FF, text = 0xFFEAF4FF, hint = 0xFF6FA8E0,
+            accent = 0xFF2D9CFF, accentText = 0xFFFFFFFF, style = KeyStyle.FLAT, shape = KeyShape.FLAT,
+            functionText = 0xFF4DB2FF, spaceText = 0xFF6FA8E0, spaceAccent = 0xFF4DB2FF),
+        fancy("retro_pink", "Retro Pink Typewriter", Brightness.LIGHT, listOf(0xFFF3C9CF, 0xFFF0BEC7),
+            key = 0xFFFFFFFF, fn = 0xFFF8DDE1, pressed = 0xFFE9B0BA, text = 0xFF5C3A41, hint = 0xFFA77983,
+            accent = 0xFFE0607A, accentText = 0xFFFFFFFF, style = KeyStyle.RAISED, shape = KeyShape.CIRCLE,
+            keyTop = 0xFFFFFFFF, keyEdge = 0xFFD99AA6, functionText = 0xFF5C3A41, spaceText = 0xFF8A4C59, spaceAccent = 0xFFC2334F),
+
         // ---- Dark 3D (raised keys) ----
         fancy("obsidian3d", "Obsidian 3D", Brightness.AMOLED, listOf(0xFF0A0A0C),
             key = 0xFF1F2024, fn = 0xFF141417, pressed = 0xFF45464E, text = 0xFFF2F2F5, hint = 0xFF8A8C96,
@@ -254,6 +273,7 @@ object ThemeCatalog {
             accent = 0xFF39FF14, accentText = 0xFF042000, style = KeyStyle.RAISED, keyTop = 0xFF243024, keyEdge = 0xFF000000),
     )
 
-    val defaultInstalled: Set<String> = all.take(9).map { it.id }.toSet()
+    /** Every theme ships in the default "My Themes" folder. */
+    val defaultInstalled: Set<String> = all.map { it.id }.toSet()
     fun byId(id: String): KeyboardThemeSpec = all.firstOrNull { it.id == id } ?: all[1]
 }

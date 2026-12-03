@@ -30,7 +30,7 @@ object SettingsStore {
 
     private fun read() = KeyboardSettings(
         themeId = prefs.getString("theme", "round_dark") ?: "round_dark",
-        installedThemes = prefs.getStringSet("installed", null)?.toSet() ?: ThemeCatalog.defaultInstalled,
+        installedThemes = readInstalled(),
         keyHeightScale = prefs.getFloat("keyScale", 1f),
         haptic = prefs.getInt("haptic", 1),
         autocorrect = prefs.getBoolean("autocorrect", true),
@@ -44,10 +44,22 @@ object SettingsStore {
         oneHanded = runCatching { OneHanded.valueOf(prefs.getString("oneHanded", "") ?: "") }.getOrDefault(OneHanded.OFF),
     )
 
+    /** Bumped when every theme was moved into the default folder; older installs get the full catalog once. */
+    private const val CATALOG_VERSION = 2
+
+    private fun readInstalled(): Set<String> {
+        val saved = prefs.getStringSet("installed", null)?.toSet() ?: return ThemeCatalog.defaultInstalled
+        if (prefs.getInt("catalogVersion", 1) >= CATALOG_VERSION) return saved
+        val merged = saved + ThemeCatalog.defaultInstalled
+        prefs.edit().putStringSet("installed", merged).putInt("catalogVersion", CATALOG_VERSION).apply()
+        return merged
+    }
+
     private fun write(s: KeyboardSettings) {
         prefs.edit()
             .putString("theme", s.themeId)
             .putStringSet("installed", s.installedThemes)
+            .putInt("catalogVersion", CATALOG_VERSION)
             .putFloat("keyScale", s.keyHeightScale)
             .putInt("haptic", s.haptic)
             .putBoolean("autocorrect", s.autocorrect)

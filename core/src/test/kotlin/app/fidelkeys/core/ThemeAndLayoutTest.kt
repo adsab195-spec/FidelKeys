@@ -18,9 +18,15 @@ class ThemeAndLayoutTest {
         assertTrue(ThemeCatalog.byId("graphite3d").keyEdge != 0L)
     }
 
-    @Test fun existingInstalledThemesUnchanged() {
-        assertEquals(9, ThemeCatalog.defaultInstalled.size)
-        assertTrue("graphite3d" !in ThemeCatalog.defaultInstalled)
+    @Test fun everyThemeIsInTheDefaultFolder() {
+        assertEquals(ThemeCatalog.all.size, ThemeCatalog.defaultInstalled.size)
+        assertTrue(ThemeCatalog.all.all { it.id in ThemeCatalog.defaultInstalled })
+        listOf("cocoa", "denim", "windows_blue", "retro_pink").forEach { assertTrue(it in ThemeCatalog.defaultInstalled) }
+    }
+
+    @Test fun stylepackThemesUseNewShapes() {
+        assertEquals(KeyStyle.STITCHED, ThemeCatalog.byId("denim").keyStyle)
+        assertEquals(KeyShape.CIRCLE, ThemeCatalog.byId("retro_pink").shape)
     }
 
     @Test fun numberRowHasTenDigits() {

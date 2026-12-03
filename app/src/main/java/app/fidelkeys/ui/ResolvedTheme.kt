@@ -8,7 +8,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
@@ -57,7 +59,7 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
     fun DrawScope.corner(cornerScale: Float = 1f): CornerRadius {
         val r = when (spec.shape) {
             KeyShape.ROUNDED -> 12.dp.toPx() * cornerScale
-            KeyShape.PILL -> size.minDimension / 2f
+            KeyShape.PILL, KeyShape.CIRCLE -> size.minDimension / 2f
             KeyShape.FLAT -> 6.dp.toPx() * cornerScale
             KeyShape.BUBBLE -> 18.dp.toPx() * cornerScale
         }
@@ -69,6 +71,14 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
      * [tint] >= 0 asks for the theme's per-key palette color (letter keys only); -1 uses [fill].
      */
     fun DrawScope.drawKey(fill: Color, t: Float, tint: Int = -1, cornerScale: Float = 1f) {
+        if (spec.shape == KeyShape.CIRCLE && size.width < size.height * 1.6f) {
+            // Narrow keys become true circles: draw into a centered square (the corner() radius is then min/2).
+            val side = minOf(size.width, size.height)
+            inset((size.width - side) / 2f, (size.height - side) / 2f) { drawKeyBody(fill, t, tint, cornerScale) }
+        } else drawKeyBody(fill, t, tint, cornerScale)
+    }
+
+    private fun DrawScope.drawKeyBody(fill: Color, t: Float, tint: Int, cornerScale: Float) {
         val s = 1f - 0.05f * t
         scale(s, s, pivot = center) {
             val c = corner(cornerScale)
@@ -86,6 +96,21 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
                         drawRoundRect(
                             it, Offset(sw / 2, sw / 2), Size(w - sw, h - sw),
                             CornerRadius(c.x, c.y), style = Stroke(sw),
+                        )
+                    }
+                }
+                KeyStyle.STITCHED -> {
+                    drawRoundRect(face, cornerRadius = c)
+                    border?.let {
+                        // Dashed seam, inset a little from the edge like denim stitching.
+                        val sw = 1.2.dp.toPx() * cornerScale.coerceAtLeast(0.5f)
+                        val gap = 3.dp.toPx() * cornerScale.coerceAtLeast(0.5f)
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(gap * 1.4f, gap), 0f)
+                        val pad = 3.dp.toPx() * cornerScale + sw / 2
+                        drawRoundRect(
+                            it, Offset(pad, pad), Size(w - pad * 2, h - pad * 2),
+                            CornerRadius((c.x - pad).coerceAtLeast(2f), (c.y - pad).coerceAtLeast(2f)),
+                            style = Stroke(sw, pathEffect = dash),
                         )
                     }
                 }

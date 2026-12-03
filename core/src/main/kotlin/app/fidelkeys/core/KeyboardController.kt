@@ -72,25 +72,39 @@ class KeyboardController(
 
     fun onStartInput() {
         undo = null; lastSpaceAt = 0
-        set(autoShift(state.copy(pendingBase = null, showLabiovelars = false)))
+        set(autoShift(state.copy(pendingBase = null, showLabiovelars = false, stripSticky = false)))
         refreshSuggestions()
     }
 
     /** Call when the host reports a selection change (cursor moved, field switched...). */
     fun onSelectionChanged() {
         val p = state.pendingBase
-        if (p != null && sink.textBefore(1) != p.toString()) set(state.copy(pendingBase = null, showLabiovelars = false))
+        if (p != null) {
+            val last = sink.textBefore(1)
+            val stillOurs = last.length == 1 && (last[0] == p || last[0] in Fidel.forms(p) || last[0] in Fidel.labiovelarForms(p))
+            if (!stillOurs) set(state.copy(pendingBase = null, showLabiovelars = false, stripSticky = false))
+        }
         refreshSuggestions()
     }
 
+    /**
+     * The strip stays open after a pick so repeated syllables are one tap each (ሙ ሙ ሙ...).
+     * The first pick replaces the provisional 1st-order letter that was committed with the consonant;
+     * every later pick appends. Typing any other key, or moving the cursor, closes the strip.
+     */
     fun onVowelPicked(ch: Char) {
         val base = state.pendingBase ?: return
-        if (ch != base) {
-            if (sink.textBefore(1) != base.toString()) { set(state.copy(pendingBase = null)); return }
-            sink.deleteBefore(1)
+        if (!state.stripSticky) {
+            if (ch != base) {
+                if (sink.textBefore(1) != base.toString()) { set(state.copy(pendingBase = null)); return }
+                sink.deleteBefore(1)
+                sink.commit(ch.toString())
+            }
+            set(state.copy(stripSticky = true))
+        } else {
+            undo = null; lastSpaceAt = 0
             sink.commit(ch.toString())
         }
-        set(state.copy(pendingBase = null, showLabiovelars = false))
         refreshSuggestions()
     }
 
@@ -121,7 +135,7 @@ class KeyboardController(
     private fun typeSyllable(base: Char) {
         undo = null; lastSpaceAt = 0
         sink.commit(base.toString())
-        set(state.copy(pendingBase = base, showLabiovelars = false))
+        set(state.copy(pendingBase = base, showLabiovelars = false, stripSticky = false))
         refreshSuggestions()
     }
 
@@ -203,7 +217,7 @@ class KeyboardController(
     }
 
     private fun setLayer(layer: Layer) {
-        var s = state.copy(layer = layer, pendingBase = null, showLabiovelars = false)
+        var s = state.copy(layer = layer, pendingBase = null, showLabiovelars = false, stripSticky = false)
         if (layer == Layer.AMHARIC || layer == Layer.ENGLISH) s = s.copy(letterLayer = layer)
         set(autoShift(s))
         refreshSuggestions()
@@ -218,7 +232,7 @@ class KeyboardController(
     }
 
     private fun afterEdit() {
-        set(autoShift(state.copy(pendingBase = null, showLabiovelars = false)))
+        set(autoShift(state.copy(pendingBase = null, showLabiovelars = false, stripSticky = false)))
         refreshSuggestions()
     }
 

@@ -28,7 +28,40 @@ class ControllerTest {
         assertEquals(8, c.state.vowelForms.size)
         c.onVowelPicked(c.state.vowelForms[1])              // ሉ
         assertEquals("\u1209", sink.text.toString())
+        assertEquals('\u1208', c.state.pendingBase)         // strip stays open
+    }
+
+    @Test fun stripStaysOpenForRepeatedSyllables() {
+        c.onKey(KeyAction.Syllable('\u1218'))               // መ
+        val u = c.state.vowelForms[1]                       // ሙ
+        c.onVowelPicked(u)                                  // replaces መ
+        c.onVowelPicked(u)                                  // appends
+        c.onVowelPicked(u)
+        assertEquals("$u$u$u", sink.text.toString())
+        assertEquals(8, c.state.vowelForms.size)
+        val i = c.state.vowelForms[2]                       // ሚ
+        c.onVowelPicked(i)
+        assertEquals("$u$u$u$i", sink.text.toString())
+        c.onSelectionChanged()                              // host reports the cursor after our own commit
+        assertEquals('\u1218', c.state.pendingBase)
+    }
+
+    @Test fun stripClosesOnAnotherKeyAfterPicking() {
+        c.onKey(KeyAction.Syllable('\u1218'))
+        c.onVowelPicked(c.state.vowelForms[1])
+        c.onKey(KeyAction.Space)
         assertNull(c.state.pendingBase)
+        assertEquals(false, c.state.stripSticky)
+    }
+
+    @Test fun newConsonantAfterPickingStartsFreshStrip() {
+        c.onKey(KeyAction.Syllable('\u1218'))
+        c.onVowelPicked(c.state.vowelForms[1])              // ሙ
+        c.onKey(KeyAction.Syllable('\u1208'))              // ለ
+        assertEquals('\u1208', c.state.pendingBase)
+        assertEquals(false, c.state.stripSticky)
+        c.onVowelPicked(c.state.vowelForms[3])              // ላ replaces ለ, not appended
+        assertEquals("\u1219\u120B", sink.text.toString())
     }
 
     @Test fun nextFidelReplacesPending() {
