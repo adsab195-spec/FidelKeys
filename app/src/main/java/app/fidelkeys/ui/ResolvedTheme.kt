@@ -31,6 +31,8 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
     val keyText = if (spec.keyText != 0L) Color(spec.keyText) else text
     val keyHint = if (spec.keyHint != 0L) Color(spec.keyHint) else hint
     val functionText = if (spec.functionText != 0L) Color(spec.functionText) else text
+    val spaceText = if (spec.spaceText != 0L) Color(spec.spaceText) else hint
+    val spaceAccent = if (spec.spaceAccent != 0L) Color(spec.spaceAccent) else accent
 
     private val palette: List<Color> = spec.palette.map { Color(it) }
     private val keyTop = if (spec.keyTop != 0L) Color(spec.keyTop) else lerp(key, Color.White, 0.14f)

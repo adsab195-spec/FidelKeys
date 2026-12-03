@@ -271,10 +271,18 @@ class Predictor(private val store: UserWordStore? = null) {
             freeze()
             val w = word.lowercase()
             if (w.length < 3 || (index[w]?.freq ?: 0) > 0 || w.any { !it.isLetter() && it != '\'' }) return null
+            // Deliberately conservative: a wrong "fix" looks like the keyboard ate your letters (amen -> men, hmm -> him).
+            //  - 3-letter words only get a fix for a swapped pair (teh -> the); anything shorter is too ambiguous
+            //  - the fix is never shorter than what was typed, so letters are never removed
+            //  - a substitution/insertion must keep the first letter (people rarely miss the first key)
             var best: Entry? = null
             for (e in allEntries()) {
-                if (abs(e.word.length - w.length) > 1 || e.freq < MIN_AUTOCORRECT_FREQ) continue
-                if (osaDistance(w, e.word) == 1 && (best == null || e.freq > best.freq)) best = e
+                if (e.word.length < w.length || e.word.length - w.length > 1 || e.freq < MIN_AUTOCORRECT_FREQ) continue
+                if (osaDistance(w, e.word) != 1) continue
+                val swap = e.word.length == w.length && w.toCharArray().sorted() == e.word.toCharArray().sorted()
+                if (w.length == 3 && !swap) continue
+                if (!swap && w[0] != e.word[0]) continue
+                if (best == null || e.freq > best.freq) best = e
             }
             return best?.let { matchCase(word, it.word) }
         }

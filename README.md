@@ -35,7 +35,7 @@ Unicode stores each fidel row as 8 consecutive code points, so the vowel strip i
 **Typing flow:** tap ለ → ለ is committed and the strip shows ለ ሉ ሊ ላ ሌ ል ሎ ሏ → tap a form to replace it (or just keep typing). Moving the cursor cancels the strip.
 
 ## Features map
-Language toggle `EN`/`አ` + swipe the language name on the space bar (hold, then drag, moves the cursor) · independent AM/EN dictionaries · homophone-tolerant Amharic search (ሠላም finds ሰላም, ሱላ finds ሰላም) · English autocorrect with backspace-undo · learned words and bigrams · Ethiopic numerals (`፩` toggle, `፻` converts typed digits, e.g. 2024 → ፳፻፳፬) · double-space → `።` / `.` · space-bar cursor scrub · glide-left backspace · clipboard history · emoji panel with recents · one-handed mode · 37 themes (flat, gradient, raised-3D, glass/outline and per-key rainbow palettes) with My/New tabs and filter chips · optional 1-0 number row · scrollable suggestion bar · key height and haptics.
+Language toggle `EN`/`አ` + swipe the language name on the space bar (hold, then drag, moves the cursor) · independent AM/EN dictionaries · homophone-tolerant Amharic search (ሠላም finds ሰላም, ሱላ finds ሰላም) · English autocorrect with backspace-undo · learned words and bigrams · Ethiopic numerals (`፩` toggle, `፻` converts typed digits, e.g. 2024 → ፳፻፳፬) · double-space → `።` / `.` · space-bar cursor scrub · glide-left backspace · clipboard history · emoji panel with recents · one-handed mode · 49 themes (flat, gradient, raised-3D, glass/outline and per-key rainbow palettes) with My/New tabs and filter chips · optional 1-0 number row · scrollable suggestion bar · key height and haptics.
 Long-press ሀ አ ደ ገ ጸ for ኀ ዐ ዸ ጘ ፀ. Digits on the English top row via long-press.
 
 ## Fonts

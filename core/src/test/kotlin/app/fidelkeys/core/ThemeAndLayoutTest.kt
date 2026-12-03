@@ -40,3 +40,23 @@ class ThemeAndLayoutTest {
         assertTrue(KeyboardSettings().numberRow)
     }
 }
+
+class AutocorrectSafetyTest {
+    @Test fun neverProducesShorterWordOrChangesFirstLetter() {
+        val p = Predictor()
+        p.loadWords(Lang.EN, listOf("that 500", "the 900", "men 400", "email 300", "him 400", "year 400", "hello 300", "help 400"))
+        assertEquals(null, p.autocorrect(Lang.EN, "thata"))  // would drop a letter
+        assertEquals(null, p.autocorrect(Lang.EN, "amen"))   // first letter differs
+        assertEquals(null, p.autocorrect(Lang.EN, "hmm"))    // 3 letters, not a swap
+        assertEquals("the", p.autocorrect(Lang.EN, "teh"))   // swapped pair still fixed
+        assertEquals("hello", p.autocorrect(Lang.EN, "hllo")) // missing letter still fixed
+    }
+
+    @Test fun namesAndBrandsAreLeftAlone() {
+        assertTrue(!KeyboardController.mayAutocorrect("Abebe", "Hi "))
+        assertTrue(!KeyboardController.mayAutocorrect("iPhone", ""))
+        assertTrue(KeyboardController.mayAutocorrect("Teh", ""))
+        assertTrue(KeyboardController.mayAutocorrect("Teh", "Hi. "))
+        assertTrue(KeyboardController.mayAutocorrect("teh", "Hi "))
+    }
+}

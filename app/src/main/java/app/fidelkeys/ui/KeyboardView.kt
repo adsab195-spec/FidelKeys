@@ -439,7 +439,7 @@ private fun RowScope.KeyButton(
         } else if (swipeSpace) {
             SpaceLabel(label, theme, spaceDrag)
         } else Label(
-            label, if (def.kind == KeyKind.SPACE) theme.hint else textColor,
+            label, if (def.kind == KeyKind.SPACE) theme.spaceText else textColor,
             if (compact) 19.sp else if (big) 23.sp else if (def.kind == KeyKind.SPACE) 14.sp else 16.sp,
             weight = if (big) FontWeight.Medium else FontWeight.Normal,
         )
@@ -467,14 +467,14 @@ private fun SpaceLabel(label: String, theme: ResolvedTheme, drag: MutableFloatSt
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Label("◂", theme.hint.copy(alpha = 0.6f), 11.sp)
+            Label("◂", theme.spaceText.copy(alpha = 0.6f), 11.sp)
             Spacer(Modifier.width(10.dp))
-            Label(label, theme.hint, 15.sp)
+            Label(label, theme.spaceText, 15.sp)
             Spacer(Modifier.width(10.dp))
-            Label("▸", theme.hint.copy(alpha = 0.6f), 11.sp)
+            Label("▸", theme.spaceText.copy(alpha = 0.6f), 11.sp)
         }
         Label(
-            other, theme.accent, 15.sp,
+            other, theme.spaceAccent, 15.sp,
             Modifier.graphicsLayer {
                 val d = drag.floatValue
                 translationX = d - sign(d) * w * 0.55f
@@ -483,7 +483,7 @@ private fun SpaceLabel(label: String, theme: ResolvedTheme, drag: MutableFloatSt
         )
         // The language one swipe away, as a quiet hint in the corner (like the reference keyboard).
         Label(
-            other, theme.accent.copy(alpha = 0.75f), 10.sp,
+            other, theme.spaceAccent.copy(alpha = 0.75f), 10.sp,
             Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 8.dp).graphicsLayer {
                 alpha = 1f - (kotlin.math.abs(drag.floatValue) / (w * 0.3f)).coerceIn(0f, 1f)
             },

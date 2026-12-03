@@ -164,6 +164,8 @@ class KeyboardController(
             if (sink.textBefore(tail.length) == tail) {
                 sink.deleteBefore(tail.length)
                 sink.commit(u.original)
+                // The user rejected the correction: remember the word so it is never "fixed" again.
+                if (learningEnabled) predictor.learn(state.language, u.original)
                 afterEdit(); return
             }
         }
@@ -173,10 +175,11 @@ class KeyboardController(
 
     /** Called right before a separator is committed: autocorrect or learn the word just finished. */
     private fun finishWord(sep: String) {
-        val (word, prev) = splitContext(sink.textBefore(60))
+        val before = sink.textBefore(60)
+        val (word, prev) = splitContext(before)
         if (word.isEmpty()) return
         val lang = state.language
-        if (autocorrect && lang == Lang.EN) {
+        if (autocorrect && lang == Lang.EN && mayAutocorrect(word, before.dropLast(word.length))) {
             val fix = predictor.autocorrect(Lang.EN, word)
             if (fix != null) {
                 sink.deleteBefore(word.length)
@@ -231,6 +234,14 @@ class KeyboardController(
     companion object {
         /** The bar scrolls sideways, so we can offer far more than fit on screen. */
         const val SUGGESTION_COUNT = 12
+        /** Names (mid-sentence capitals), acronyms and camelCase brands (iPhone, NASA) are left alone. */
+        internal fun mayAutocorrect(word: String, head: String): Boolean {
+            if (word.drop(1).any { it.isUpperCase() }) return false
+            if (!word[0].isUpperCase()) return true
+            val last = head.trimEnd(' ').lastOrNull()
+            return head.isBlank() || last == '.' || last == '!' || last == '?' || last == '\n'
+        }
+
         internal fun isSeparator(t: String) = t.length == 1 && !(t[0].isLetterOrDigit() || t[0] == '\'')
         private fun isWordChar(c: Char) = c.isLetter() || c == '\''
 
