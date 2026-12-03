@@ -11,7 +11,7 @@
 core/  (pure Kotlin/JVM, unit-tested, portable to iOS/KMP/web)
   Fidel.kt               fidel vowel orders, labiovelars, homophone folding, Ethiopic numerals
   KeyModel.kt            KeyAction / KeyDef / KeyboardState + pre-built Layouts (Amharic, English, Symbols)
-  Predictor.kt           Layout-independent prediction: per-language dictionaries, bigrams, learning, autocorrect
+  Predictor.kt           Layout-independent prediction: indexed per-language dictionaries (binary-search prefix lookup), bigrams, learning, autocorrect
   KeyboardController.kt  the typing brain, talks to the editor through the TextSink interface
   Themes.kt / Settings.kt  theme specs (ARGB data), catalog, filters, settings model
 app/   (Android shell)
@@ -39,6 +39,7 @@ Language toggle `EN`/`አ` (+ optional space-bar swipe) · independent AM/EN dic
 Long-press ሀ አ ደ ገ ጸ for ኀ ዐ ዸ ጘ ፀ. Digits on the English top row via long-press.
 
 ## Performance notes
+Dictionaries are frozen into sorted arrays (by word, homophone key and vowel-less skeleton key), so lookups are a binary search plus a scan of the matching range (about 1-3 ms for a single-letter prefix and microseconds beyond that, measured on a desktop JVM with 140k Amharic words). Loading happens on a background thread (`Engine`) and is swapped in atomically; learned words carry over. Heap cost of the full Amharic dictionary is roughly 30 MB.
 Layouts and theme brushes are built once; keys draw their pressed state in the draw phase (no recomposition per tap); prediction is O(dictionary) on tiny seed lists. For 50k+ word dictionaries replace the scan in `Predictor.LangModel.suggest` with a trie/FST.
 
 ## GitHub build
@@ -49,5 +50,18 @@ Layouts and theme brushes are built once; keys draw their pressed state in the d
 ## Privacy
 Clipboard history and learned words stay in app-private storage; password fields disable suggestions and learning; clipboard items flagged sensitive are skipped.
 
-## Replace the seed dictionaries
-`app/src/main/assets/dict/*.txt` are small seed lists (`word frequency`). Drop in larger corpora for real use.
+## Dictionaries (generated)
+`app/src/main/assets/dict/*.txt` are **generated** by `tools/build_dicts.py` from the Ge'ez Frontier Foundation data repository and the Amharic dictionary collection; hand-written seed lists live in `tools/seed/` and are merged in so everyday words keep their rank.
+
+```
+python3 tools/build_dicts.py --ge-ez <path>/data-master --dicts <path>/dictionaries-master
+```
+| output | contents |
+|---|---|
+| `am_words.txt` | ~140k Amharic words: KBT headwords + 600k words of definition/example prose (usage counts), DTW, Amsalu, NMSU-Say, Academy S&T and professional terms, every conjugated form from the Armbruster / Bender-Fulas verb tables, abbreviation expansions, both spellings of each homonym pair |
+| `am_bigrams.txt` | ~22k next-word pairs (count >= 2, top 8 per word) mined from the KBT prose |
+| `en_words.txt` | ~11k English words: seed list + English headwords of the bilingual dictionaries |
+
+Amharic matching tolerances (data-driven, see `Fidel.homophoneKey`): ሀ/ሐ/ኀ/ኸ, ሰ/ሠ, አ/ዐ, ጸ/ፀ and the labialized ቈ ኰ ጐ ኈ vs ቆ ኮ ጎ ኆ all fold together, so typing ኾነ (old orthography) finds ሆነ, and only one spelling per homophone group is shown in the suggestion bar (the one you typed wins).
+
+**Limits to know about:** the sources contain no chat/news text, so frequencies come from dictionary prose and skew formal; the seed lists and on-device learning correct this over time. The KBT text uses the older orthography (ኾነ); the build normalises the ኸ-series to ሀ-series so suggestions use modern spelling. Check the licence terms of the source dictionaries before publishing an APK that embeds word lists derived from them.

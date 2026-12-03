@@ -27,6 +27,17 @@ class FidelTest {
         assertEquals(Fidel.homophoneKey(s(0x1200)), Fidel.homophoneKey(s(0x1210)))                  // ሀ vs ሐ
     }
 
+    @Test fun labiovelarAndKhSeriesFold() {
+        assertEquals(Fidel.homophoneKey(s(0x1218, 0x1308 + 6)), Fidel.homophoneKey(s(0x1218, 0x1310))) // መንጎል-style: ጎ ~ ጐ
+        assertEquals(Fidel.homophoneKey(s(0x1213, 0x12EB)), Fidel.homophoneKey(s(0x12BB, 0x12EB)))     // ሓ ~ ኻ
+        assertEquals(Fidel.homophoneKey(s(0x1206)), Fidel.homophoneKey(s(0x12BE)))                     // ሆ ~ ኾ
+    }
+
+    @Test fun keysReturnSameInstanceWhenNothingFolds() {
+        val w = s(0x1208, 0x121D)
+        assertTrue(Fidel.homophoneKey(w) === w)
+    }
+
     @Test fun numerals() {
         assertEquals(s(0x137B, 0x1373, 0x136B), EthiopicNumerals.fromInt(123))        // ፻፳፫
         assertEquals(s(0x1373, 0x137B, 0x1373, 0x136C), EthiopicNumerals.fromInt(2024)) // ፳፻፳፬

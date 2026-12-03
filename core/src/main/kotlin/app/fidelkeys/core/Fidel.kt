@@ -37,25 +37,45 @@ object Fidel {
     fun hasLabiovelars(base: Char): Boolean = base in LABIOVELARS
 
     // ---- Phonetic tolerance -------------------------------------------------
-    // Amharic has homophone letters (ሀ/ሐ/ኀ, ሰ/ሠ, አ/ዐ, ጸ/ፀ) that people mix up constantly.
-    // Dictionary lookup uses folded keys so any spelling finds the right word.
+    // Amharic has homophone letters (ሀ/ሐ/ኀ/ኸ, ሰ/ሠ, አ/ዐ, ጸ/ፀ) that people mix up constantly, and older texts write
+    // ኾነ/ኹሉ where modern text writes ሆነ/ሁሉ. Labialized ቈ ኰ ጐ ኈ are routinely typed as ቆ ኮ ጎ ኆ (see the Girma Getahun
+    // homonym list: መንጎል ~ መንጐል, ሓያ ~ ኻያ). Dictionary lookup uses folded keys so any spelling finds the right word.
 
-    fun homophoneKey(s: String): String = buildString(s.length) { for (c in s) append(fold(c)) }
+    /** Returns [s] itself (no allocation) when nothing folds, which is the common case for dictionary words. */
+    fun homophoneKey(s: String): String {
+        var out: CharArray? = null
+        for (i in s.indices) {
+            val f = fold(s[i])
+            if (f != s[i]) { if (out == null) out = s.toCharArray(); out[i] = f }
+        }
+        return if (out == null) s else String(out)
+    }
 
     /** Also ignores the vowel order: typing ሱላ still finds ሰላም (lowest-ranked tier). */
-    fun skeletonKey(s: String): String = buildString(s.length) { for (c in s) append(firstOrder(fold(c))) }
+    fun skeletonKey(s: String): String {
+        val out = CharArray(s.length)
+        for (i in s.indices) out[i] = firstOrder(fold(s[i]))
+        return String(out)
+    }
 
     private fun fold(c: Char): Char {
-        val code = c.code
+        var code = c.code
         if (code < BLOCK_START || code > BLOCK_END) return c
+        code = when (code) {          // labialized first orders -> plain 6th order (ቈ->ቆ ኰ->ኮ ጐ->ጎ ኈ->ኆ)
+            0x1248 -> 0x1246
+            0x12B0 -> 0x12AE
+            0x1310 -> 0x130E
+            0x1288 -> 0x1286
+            else -> code
+        }
         val i = code - BLOCK_START
         val group = i / 8
         val order = i % 8
         val g = when (group) {
-            2, 16 -> 0   // ሐ ኀ -> ሀ
-            4 -> 6       // ሠ -> ሰ
-            26 -> 20     // ዐ -> አ
-            40 -> 39     // ፀ -> ጸ
+            2, 16, 23 -> 0   // ሐ ኀ ኸ -> ሀ
+            4 -> 6           // ሠ -> ሰ
+            26 -> 20         // ዐ -> አ
+            40 -> 39         // ፀ -> ጸ
             else -> group
         }
         return (BLOCK_START + g * 8 + order).toChar()
