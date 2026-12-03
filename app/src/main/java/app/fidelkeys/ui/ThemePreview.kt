@@ -32,7 +32,7 @@ private const val PREVIEW_SCALE = 0.4f
 /** Miniature live preview of a theme: same colors, key style (raised / gradient / palette) and glyphs as the real keyboard. */
 @Composable
 fun MiniKeyboardPreview(spec: KeyboardThemeSpec, modifier: Modifier = Modifier, selected: Boolean = false) {
-    val theme = remember(spec.id) { ResolvedTheme(spec) }
+    val theme = remember(spec) { ResolvedTheme(spec) }
     fun Modifier.miniKey(fill: Color, tint: Int = -1) =
         this.height(17.dp).drawBehind { with(theme) { drawKey(fill, 0f, tint, PREVIEW_SCALE) } }
 

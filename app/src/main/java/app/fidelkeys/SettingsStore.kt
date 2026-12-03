@@ -28,9 +28,16 @@ object SettingsStore {
         write(settings)
     }
 
-    private fun read() = KeyboardSettings(
-        themeId = prefs.getString("theme", "round_dark") ?: "round_dark",
-        installedThemes = readInstalled(),
+    private fun read(): KeyboardSettings {
+        val customs = ThemeCodec.decodeAll(prefs.getString("customThemes", null) ?: "[]")
+        ThemeCatalog.custom = customs
+        return readWith(customs)
+    }
+
+    private fun readWith(customs: List<app.fidelkeys.core.KeyboardThemeSpec>) = KeyboardSettings(
+        themeId = prefs.getString("theme", ThemeCatalog.DEFAULT_ID) ?: ThemeCatalog.DEFAULT_ID,
+        installedThemes = readInstalled() + customs.map { it.id },
+        customThemes = customs,
         keyHeightScale = prefs.getFloat("keyScale", 1f),
         haptic = prefs.getInt("haptic", 1),
         autocorrect = prefs.getBoolean("autocorrect", true),
@@ -56,8 +63,10 @@ object SettingsStore {
     }
 
     private fun write(s: KeyboardSettings) {
+        ThemeCatalog.custom = s.customThemes
         prefs.edit()
             .putString("theme", s.themeId)
+            .putString("customThemes", ThemeCodec.encodeAll(s.customThemes))
             .putStringSet("installed", s.installedThemes)
             .putInt("catalogVersion", CATALOG_VERSION)
             .putFloat("keyScale", s.keyHeightScale)

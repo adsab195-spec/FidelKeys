@@ -162,11 +162,12 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
 
     /** [cornerScale] shrinks radius and lip so the tiny theme preview keeps the same proportions. */
     fun DrawScope.corner(cornerScale: Float = 1f): CornerRadius {
+        val custom = spec.radius.dp.toPx() * cornerScale
         val r = when (spec.shape) {
-            KeyShape.ROUNDED -> 12.dp.toPx() * cornerScale
+            KeyShape.ROUNDED -> if (spec.radius > 0f) custom else 12.dp.toPx() * cornerScale
             KeyShape.PILL, KeyShape.CIRCLE -> size.minDimension / 2f
-            KeyShape.FLAT -> 6.dp.toPx() * cornerScale
-            KeyShape.BUBBLE -> 18.dp.toPx() * cornerScale
+            KeyShape.FLAT -> if (spec.radius > 0f) custom else 6.dp.toPx() * cornerScale
+            KeyShape.BUBBLE -> if (spec.radius > 0f) custom else 18.dp.toPx() * cornerScale
         }
         return CornerRadius(r, r)
     }
@@ -196,7 +197,16 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
             inset(0f, 0f, 0f, depth) {
                 val w = size.width
                 val h = size.height
-                when (spec.keyStyle) {
+                if (spec.glass) {
+                    drawRoundRect(face.copy(alpha = (0.42f + 0.3f * t).coerceAtMost(1f)), cornerRadius = c)
+                    drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.04f)), 0f, h), cornerRadius = c)
+                    val sw = 1.dp.toPx() * cornerScale.coerceAtLeast(0.5f)
+                    drawRoundRect(
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.12f)), 0f, h),
+                        Offset(sw / 2, sw / 2), Size(w - sw, h - sw),
+                        CornerRadius((c.x - sw / 2).coerceAtLeast(0f), (c.y - sw / 2).coerceAtLeast(0f)), style = Stroke(sw),
+                    )
+                } else when (spec.keyStyle) {
                     KeyStyle.FLAT -> {
                         drawRoundRect(face, cornerRadius = c)
                         drawTexture(c, face, cornerScale)

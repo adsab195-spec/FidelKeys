@@ -180,7 +180,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val settings = SettingsStore.settings
-                val theme = remember(settings.themeId) { ResolvedTheme(ThemeCatalog.byId(settings.themeId)) }
+                val theme = remember(settings.themeId, settings.customThemes) { ResolvedTheme(ThemeCatalog.byId(settings.themeId)) }
                 val offer = if (settings.pasteSuggestion && !inPasswordField) paste else null
                 KeyboardRoot(keyboardState, settings, theme, clipboard.items, recents, offer, callbacks)
             }

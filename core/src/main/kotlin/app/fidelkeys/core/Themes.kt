@@ -55,6 +55,10 @@ data class KeyboardThemeSpec(
     val texture: KeyTexture = KeyTexture.SHEEN,
     /** Soft drop shadow under each key (not used by RAISED keys, which have their own lip). */
     val shadow: Boolean = false,
+    /** Frosted "Apple glass" keys: translucent face, bright rim, soft top light. */
+    val glass: Boolean = false,
+    /** Corner radius in dp for ROUNDED / FLAT / BUBBLE shapes (0 = the shape's default). Used by Studio themes. */
+    val radius: Float = 0f,
 )
 
 enum class ThemeFilter(val label: String) {
@@ -338,5 +342,9 @@ object ThemeCatalog {
 
     /** Every theme ships in the default "My Themes" folder. */
     val defaultInstalled: Set<String> = all.map { it.id }.toSet()
-    fun byId(id: String): KeyboardThemeSpec = all.firstOrNull { it.id == id } ?: all[1]
+    /** User-made Studio themes (set by the app's settings store). */
+    @Volatile var custom: List<KeyboardThemeSpec> = emptyList()
+    const val DEFAULT_ID = "carbon_fiber"
+    fun byId(id: String): KeyboardThemeSpec =
+        all.firstOrNull { it.id == id } ?: custom.firstOrNull { it.id == id } ?: all.first { it.id == DEFAULT_ID }
 }

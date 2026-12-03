@@ -53,20 +53,21 @@ import app.fidelkeys.core.SpaceMode
 import app.fidelkeys.core.ThemeCatalog
 import app.fidelkeys.core.ThemeFilter
 
-enum class AppTab { SETUP, THEMES, SETTINGS }
+enum class AppTab { SETUP, THEMES, STUDIO, SETTINGS }
 
 @Composable
 fun AppRoot(initial: AppTab) {
     var tab by remember(initial) { mutableIntStateOf(initial.ordinal) }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         TabRow(selectedTabIndex = tab) {
-            listOf("Setup", "Themes", "Settings").forEachIndexed { i, t ->
+            listOf("Setup", "Themes", "Studio", "Settings").forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
             }
         }
         when (AppTab.entries[tab]) {
             AppTab.SETUP -> SetupScreen()
             AppTab.THEMES -> ThemesScreen()
+            AppTab.STUDIO -> StudioScreen()
             AppTab.SETTINGS -> SettingsScreen()
         }
     }
@@ -117,7 +118,7 @@ private fun ThemesScreen() {
     val s = SettingsStore.settings
     var sub by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf(ThemeFilter.ALL) }
-    val list = ThemeCatalog.all
+    val list = (ThemeCatalog.all + s.customThemes)
         .filter { (it.id in s.installedThemes) == (sub == 0) }
         .filter { filter.matches(it) }
 
