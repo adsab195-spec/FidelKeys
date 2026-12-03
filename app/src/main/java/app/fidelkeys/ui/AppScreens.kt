@@ -183,7 +183,7 @@ private fun SettingsScreen() {
         ToggleRow("Suggestions", s.suggestions) { v -> SettingsStore.update { copy(suggestions = v) } }
         ToggleRow("Paste suggestion (after copy / screenshot)", s.pasteSuggestion) { v -> SettingsStore.update { copy(pasteSuggestion = v) } }
         ToggleRow("Clipboard history", s.clipboard) { v -> SettingsStore.update { copy(clipboard = v) } }
-        ToggleRow("Number row above the letters (1 2 3 …)", s.numberRow) { v -> SettingsStore.update { copy(numberRow = v) } }
+        ToggleRow("Number row above the English letters (1 2 3 …)", s.numberRow) { v -> SettingsStore.update { copy(numberRow = v) } }
         ToggleRow("Ethiopic digits by default (፩ ፪ ፫)", s.ethiopicDigits) { v -> SettingsStore.update { copy(ethiopicDigits = v) } }
 
         Text("Space bar swipe")

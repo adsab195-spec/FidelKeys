@@ -57,8 +57,9 @@ class AlternatesTest {
         assertTrue("Á" in upper)
     }
 
-    @Test fun topRowKeepsDigitFirst() {
-        assertEquals("1", Alternates.forKey(key("eq")).first().label)
+    @Test fun topRowHasNoDigitAlternates() {
+        assertTrue(Alternates.forKey(key("eq")).none { it.label[0].isDigit() })
+        assertEquals(null, key("eq").hint)
     }
 
     @Test fun amharicHomophonesAndLabiovelars() {

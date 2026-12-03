@@ -110,7 +110,7 @@ object Layouts {
     )
 
     val english: List<List<KeyDef>> = listOf(
-        "qwertyuiop".mapIndexed { i, c -> en(c.toString(), ((i + 1) % 10).toString()) },
+        "qwertyuiop".map { en(it.toString(), null) },
         listOf(spacer("l1", 0.5f)) + "asdfghjkl".map { en(it.toString(), null) } + spacer("r1", 0.5f),
         listOf(fn("shift", "⇧", KeyAction.Shift, 1.5f)) + "zxcvbnm".map { en(it.toString(), null) } +
             fn("bksp", "⌫", KeyAction.Backspace, 1.5f),

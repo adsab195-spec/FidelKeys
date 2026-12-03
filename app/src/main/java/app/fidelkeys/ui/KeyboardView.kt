@@ -184,7 +184,7 @@ private fun KeyboardBody(
                 else if (paste != null) PasteBar(paste, theme, cb)
                 else Toolbar(theme, cb)
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
-                if (settings.numberRow) NumberRow(state, theme, keyH, cb, settings.spaceMode)
+                if (settings.numberRow && state.layer == Layer.ENGLISH) NumberRow(state, theme, keyH, cb, settings.spaceMode)
                 val rows = if (state.layer == Layer.AMHARIC) Layouts.amharic else Layouts.english
                 rows.forEachIndexed { r, row ->
                     KeyRow(row, state, theme, keyH, cb, settings.spaceMode, settings.numberRow, r)
