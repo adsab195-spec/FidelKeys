@@ -8,7 +8,7 @@ data class Alt(val label: String, val action: KeyAction)
  * released without sliding). Pure Kotlin so it is unit-testable.
  */
 object Alternates {
-    private const val MAX = 7
+    private const val MAX = 8
 
     private fun words(s: String) = s.split(' ')
 
@@ -19,7 +19,7 @@ object Alternates {
     ).mapValues { words(it.value) }
 
     private val PUNCT: Map<String, List<String>> = mapOf(
-        "," to "; : ' \" ፣ ፤", "." to "… ? ! : ; ።", "፣" to "፤ ፥ ፦ ፧ ፨ ፡", "።" to "፡ ፠ ! ? …",
+        "," to "; : ' \" ፣ ፤", "." to ".com .org .net .edu .gov .io … ።", "፣" to "፤ ፥ ፦ ፧ ፨ ፡", "።" to "፡ ፠ ! ? …",
         "?" to "¿ ፧ ‽", "!" to "¡ ‼", "-" to "– — • _", "_" to "-", "'" to "‘ ’ ‚ ′", "\"" to "“ ” „ « »",
         "$" to "€ £ ¥ ¢ ₿", "=" to "≠ ≈ ≤ ≥", "+" to "± × ÷", "/" to "\\ | ÷", "(" to "[ { <", ")" to "] } >",
         "@" to "© ® ™", "&" to "§ ¶", "#" to "№ %", ":" to "; ፦", ";" to ": ፤", "*" to "† ‡ ★",

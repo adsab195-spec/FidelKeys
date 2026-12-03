@@ -1,6 +1,8 @@
 package app.fidelkeys.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,7 +79,14 @@ internal fun EmojiPanel(
     }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(42.dp),
-        modifier = Modifier.fillMaxWidth().height(keyH * 3 + BAR_H),
+        modifier = Modifier.fillMaxWidth().height(keyH * 3 + BAR_H).pointerInput(tabs.size, safeTab) {
+            // Swipe left / right to change category.
+            var dx = 0f
+            detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
+                if (dx < -90f) tab = (safeTab + 1).coerceAtMost(tabs.lastIndex)
+                else if (dx > 90f) tab = (safeTab - 1).coerceAtLeast(0)
+            }) { _, d -> dx += d }
+        },
     ) {
         items(tabs[safeTab].second) { e ->
             Box(Modifier.height(46.dp).clickable { cb.onEmoji(e) }, contentAlignment = Alignment.Center) {
