@@ -22,11 +22,11 @@ class PhoneticTest {
         val c = KeyboardController(sink, predictor) { 1000L }
         c.onKey(KeyAction.ToLayer(Layer.ENGLISH)); c.phoneticEnabled = true
         "dehina".forEach { c.onKey(KeyAction.Text(it.toString())) }
-        assertEquals("dehina", c.state.suggestions.first())
+        assertEquals("Dehina", c.state.suggestions.first()) // English layer auto-capitalizes the first letter
         c.onKey(KeyAction.Space)
         assertEquals("ደህና ", sink.text.toString())
         c.onKey(KeyAction.Backspace)
-        assertTrue(sink.text.toString().startsWith("dehina"))
+        assertTrue(sink.text.toString().startsWith("Dehina"))
     }
 
     @Test fun offMeansRawLatin() {
@@ -35,6 +35,6 @@ class PhoneticTest {
         c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
         "dehina".forEach { c.onKey(KeyAction.Text(it.toString())) }
         c.onKey(KeyAction.Space)
-        assertEquals("dehina ", sink.text.toString())
+        assertEquals("Dehina ", sink.text.toString())
     }
 }
