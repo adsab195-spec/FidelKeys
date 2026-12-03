@@ -111,8 +111,8 @@ class KeyboardController(
         if (!suggestionsEnabled) { set(state.copy(suggestions = emptyList())); return }
         val (word, prev) = splitContext(sink.textBefore(60))
         val lang = state.language
-        val list = if (word.isEmpty()) predictor.nextWords(lang, prev, 5)
-        else (listOf(word) + predictor.suggest(lang, word, prev, 5).filter { it != word }).take(5)
+        val list = if (word.isEmpty()) predictor.nextWords(lang, prev, SUGGESTION_COUNT)
+        else (listOf(word) + predictor.suggest(lang, word, prev, SUGGESTION_COUNT).filter { it != word }).take(SUGGESTION_COUNT + 1)
         set(state.copy(suggestions = list))
     }
 
@@ -229,6 +229,8 @@ class KeyboardController(
     }
 
     companion object {
+        /** The bar scrolls sideways, so we can offer far more than fit on screen. */
+        const val SUGGESTION_COUNT = 12
         internal fun isSeparator(t: String) = t.length == 1 && !(t[0].isLetterOrDigit() || t[0] == '\'')
         private fun isWordChar(c: Char) = c.isLetter() || c == '\''
 

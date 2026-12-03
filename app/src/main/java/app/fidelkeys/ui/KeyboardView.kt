@@ -11,6 +11,21 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import app.fidelkeys.R
+import kotlin.math.sign
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -94,7 +109,7 @@ class KeyboardCallbacks(
 class PasteOffer(val id: Long, val text: String?, val thumb: ImageBitmap?, val isImage: Boolean)
 
 internal val BAR_H = 46.dp
-internal const val BASE_KEY_DP = 54f
+internal const val BASE_KEY_DP = 49f
 
 @Composable
 fun KeyboardRoot(
@@ -169,14 +184,20 @@ private fun KeyboardBody(
                 else if (paste != null) PasteBar(paste, theme, cb)
                 else Toolbar(theme, cb)
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
+                if (settings.numberRow) NumberRow(state, theme, keyH, cb, settings.spaceMode)
                 val rows = if (state.layer == Layer.AMHARIC) Layouts.amharic else Layouts.english
-                rows.forEach { KeyRow(it, state, theme, keyH, cb, settings.spaceMode) }
+                rows.forEachIndexed { r, row ->
+                    KeyRow(row, state, theme, keyH, cb, settings.spaceMode, settings.numberRow, r)
+                }
             }
             Layer.SYMBOLS -> {
                 SymbolStrip(state, theme, recents, cb)
-                // Taller rows instead of an empty strip: same overall height as the Amharic layer, no dead space.
-                val symH = keyH + BAR_H / 4
-                Layouts.symbols[state.symbolPage].forEach { KeyRow(it, state, theme, symH, cb, settings.spaceMode) }
+                // Same height as the letter layers, but with normal-sized keys: the spare row carries Ethiopic punctuation
+                // instead of stretching every key vertically.
+                PunctuationRow(theme, cb)
+                Layouts.symbols[state.symbolPage].forEachIndexed { r, row ->
+                    KeyRow(row, state, theme, keyH, cb, settings.spaceMode, false, r)
+                }
             }
             Layer.EMOJI -> EmojiPanel(state, theme, keyH, recents, cb)
             Layer.CLIPBOARD -> ClipboardPanel(state, theme, keyH, clips, cb)
@@ -190,7 +211,6 @@ private fun KeyboardBody(
 private fun Toolbar(theme: ResolvedTheme, cb: KeyboardCallbacks) {
     Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
         ToolbarButton(Glyph.SETTINGS, theme) { cb.onOpenApp("SETTINGS") }
-        ToolbarButton(Glyph.THEMES, theme) { cb.onOpenApp("THEMES") }
         ToolbarButton(Glyph.CLIPBOARD, theme) { cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
         ToolbarButton(Glyph.EMOJI, theme) { cb.onKey(KeyAction.ToLayer(Layer.EMOJI)) }
     }
@@ -250,19 +270,36 @@ private fun PasteBar(offer: PasteOffer, theme: ResolvedTheme, cb: KeyboardCallba
     }
 }
 
+/**
+ * Scrollable word list: every word keeps its full width (no clipping); swipe sideways for more. With only a few words
+ * they share the bar evenly.
+ */
 @Composable
 private fun SuggestionBar(items: List<String>, theme: ResolvedTheme, cb: KeyboardCallbacks) {
-    Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
-        items.forEachIndexed { i, w ->
-            if (i > 0) Box(Modifier.width(1.dp).height(20.dp).background(theme.hint.copy(alpha = 0.35f)))
-            Box(
-                Modifier.weight(1f).fillMaxSize().clickable { cb.onSuggestion(w) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Label(
-                    w, if (i == 0) theme.text else theme.text.copy(alpha = 0.8f), 18.sp, maxLines = 1,
-                    weight = if (i == 0) FontWeight.Medium else FontWeight.Normal,
-                )
+    val listState = rememberLazyListState()
+    // A new word list starts from the left again.
+    LaunchedEffect(items) { listState.scrollToItem(0) }
+    val divider = theme.hint.copy(alpha = 0.35f)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(BAR_H)) {
+        val minItemW = maxWidth / items.size.coerceIn(1, 4)
+        LazyRow(state = listState, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            itemsIndexed(items) { i, w ->
+                Box(
+                    Modifier.fillMaxHeight().widthIn(min = minItemW)
+                        .drawBehind {
+                            if (i > 0) drawLine(
+                                divider, Offset(0f, size.height * 0.28f), Offset(0f, size.height * 0.72f), 1.dp.toPx(),
+                            )
+                        }
+                        .clickable { cb.onSuggestion(w) }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Label(
+                        w, if (i == 0) theme.text else theme.text.copy(alpha = 0.85f), 18.sp, maxLines = 1,
+                        weight = if (i == 0) FontWeight.Medium else FontWeight.Normal,
+                    )
+                }
             }
         }
     }
@@ -295,15 +332,34 @@ private fun SymbolStrip(state: KeyboardState, theme: ResolvedTheme, recents: Lis
     }
 }
 
+/** Ethiopic punctuation (፡ ። ፣ ፤ ፥ ፦ ፧ ፨) and ?, as a full-width row of small keys. */
+@Composable
+private fun PunctuationRow(theme: ResolvedTheme, cb: KeyboardCallbacks) {
+    Row(Modifier.fillMaxWidth().height(BAR_H)) {
+        Layouts.amharicPunctuation.forEach { k -> SmallKey(k.label, theme, cb) { cb.onKey(k.action) } }
+    }
+}
+
+/** Dedicated 1-0 row above the letters (turn it off in Settings). Slightly shorter than a letter row. */
+@Composable
+private fun NumberRow(state: KeyboardState, theme: ResolvedTheme, keyH: Dp, cb: KeyboardCallbacks, spaceMode: SpaceMode) {
+    val h = keyH * 0.78f
+    Row(Modifier.fillMaxWidth()) {
+        Layouts.numberRow.forEachIndexed { i, k ->
+            KeyButton(k, state, theme, h, cb, spaceMode, numberRow = true, tint = i, compact = true)
+        }
+    }
+}
+
 // ---------------------------------------------------------------- keys
 
 @Composable
 private fun KeyRow(
     row: List<KeyDef>, state: KeyboardState, theme: ResolvedTheme, keyH: Dp,
-    cb: KeyboardCallbacks, spaceMode: SpaceMode,
+    cb: KeyboardCallbacks, spaceMode: SpaceMode, numberRow: Boolean, rowIdx: Int,
 ) {
     Row(Modifier.fillMaxWidth()) {
-        row.forEach { KeyButton(it, state, theme, keyH, cb, spaceMode) }
+        row.forEachIndexed { i, k -> KeyButton(k, state, theme, keyH, cb, spaceMode, numberRow, i + rowIdx * 2) }
     }
 }
 
@@ -311,6 +367,7 @@ private fun KeyRow(
 private fun RowScope.KeyButton(
     def: KeyDef, state: KeyboardState, theme: ResolvedTheme, keyH: Dp,
     cb: KeyboardCallbacks, spaceMode: SpaceMode,
+    numberRow: Boolean = false, tint: Int = -1, compact: Boolean = false,
 ) {
     if (def.kind == KeyKind.SPACER) {
         Spacer(Modifier.weight(def.weight).height(keyH))
@@ -328,7 +385,11 @@ private fun RowScope.KeyButton(
         KeyKind.FUNCTION, KeyKind.ACCENT -> theme.keyFunction
         else -> theme.key
     }
-    val textColor = theme.text
+    val textColor = when (def.kind) {
+        KeyKind.FUNCTION, KeyKind.ACCENT -> theme.functionText
+        KeyKind.LETTER -> theme.keyText
+        else -> theme.text
+    }
     val glyph: Glyph? = when (def.action) {
         KeyAction.Backspace -> Glyph.BACKSPACE
         KeyAction.Enter -> Glyph.ENTER
@@ -349,11 +410,13 @@ private fun RowScope.KeyButton(
     val alts = remember(def, upper) { Alternates.forKey(def, upper) }
     val curPreview by rememberUpdatedState(if (showPreview) label else null)
     val curAlts by rememberUpdatedState(alts)
+    val spaceDrag = remember { mutableFloatStateOf(0f) }
+    val curSwitchable by rememberUpdatedState(def.kind == KeyKind.SPACE && label.isNotEmpty())
 
     val input = Modifier.pointerInput(def) {
         when (def.action) {
             KeyAction.Backspace -> backspaceGesture(pressed) { curCb }
-            KeyAction.Space -> spaceGesture(pressed, { curCb }, { curSpaceMode })
+            KeyAction.Space -> spaceGesture(pressed, { curCb }, { curSpaceMode }, { spaceDrag.floatValue = it }, { curSwitchable })
             else -> keyGesture(
                 pressed, { curCb }, popups, { bounds[0] }, { curPreview }, { curAlts },
                 onTap = { curCb.onKey(def.action) },
@@ -363,23 +426,68 @@ private fun RowScope.KeyButton(
     }
 
     Box(
-        Modifier.weight(def.weight).height(keyH).padding(horizontal = 2.5.dp, vertical = 3.5.dp)
-            .drawBehind { with(theme) { drawKey(fill, press) } }
+        Modifier.weight(def.weight).height(keyH).padding(horizontal = 2.5.dp, vertical = if (compact) 3.dp else 3.5.dp)
+            .drawBehind { with(theme) { drawKey(fill, press, if (def.kind == KeyKind.LETTER) tint else -1) } }
             .onGloballyPositioned { bounds[0] = it.boundsInRoot() }
             .then(input),
         contentAlignment = Alignment.Center,
     ) {
         val big = def.kind == KeyKind.LETTER && label.length <= 2
+        val swipeSpace = def.kind == KeyKind.SPACE && label.isNotEmpty() && spaceMode == SpaceMode.SWITCH_LANGUAGE
         if (glyph != null) {
             GlyphIcon(glyph, if (shiftOn) theme.accent else textColor, size = 24.dp)
+        } else if (swipeSpace) {
+            SpaceLabel(label, theme, spaceDrag)
         } else Label(
             label, if (def.kind == KeyKind.SPACE) theme.hint else textColor,
-            if (big) 23.sp else if (def.kind == KeyKind.SPACE) 14.sp else 16.sp,
+            if (compact) 19.sp else if (big) 23.sp else if (def.kind == KeyKind.SPACE) 14.sp else 16.sp,
             weight = if (big) FontWeight.Medium else FontWeight.Normal,
         )
-        def.hint?.let {
-            Label(it, theme.hint, 10.sp, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 6.dp))
+        // Corner hint = what a long press gives. The digit hints on q-p are redundant when there is a number row.
+        val hintText = def.hint?.takeUnless { numberRow && it.all { c -> c.isDigit() } }
+        hintText?.let {
+            Label(it, theme.keyHint, 11.sp, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 6.dp))
         }
+    }
+}
+
+/**
+ * Space bar caption: "◂ English ▸". While the finger drags, the caption follows it and the other language slides in
+ * from the opposite side, so the swipe visibly "turns the page" to the next language.
+ */
+@Composable
+private fun SpaceLabel(label: String, theme: ResolvedTheme, drag: MutableFloatState) {
+    val other = if (label == "English") "አማርኛ" else "English"
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
+        val w = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        Row(
+            Modifier.graphicsLayer {
+                translationX = drag.floatValue
+                alpha = 1f - (kotlin.math.abs(drag.floatValue) / (w * 0.45f)).coerceIn(0f, 1f)
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Label("◂", theme.hint.copy(alpha = 0.6f), 11.sp)
+            Spacer(Modifier.width(10.dp))
+            Label(label, theme.hint, 15.sp)
+            Spacer(Modifier.width(10.dp))
+            Label("▸", theme.hint.copy(alpha = 0.6f), 11.sp)
+        }
+        Label(
+            other, theme.accent, 15.sp,
+            Modifier.graphicsLayer {
+                val d = drag.floatValue
+                translationX = d - sign(d) * w * 0.55f
+                alpha = (kotlin.math.abs(d) / (w * 0.45f)).coerceIn(0f, 1f)
+            },
+        )
+        // The language one swipe away, as a quiet hint in the corner (like the reference keyboard).
+        Label(
+            other, theme.accent.copy(alpha = 0.75f), 10.sp,
+            Modifier.align(Alignment.TopEnd).padding(top = 1.dp, end = 8.dp).graphicsLayer {
+                alpha = 1f - (kotlin.math.abs(drag.floatValue) / (w * 0.3f)).coerceIn(0f, 1f)
+            },
+        )
     }
 }
 
@@ -407,15 +515,27 @@ private fun RowScope.SmallKey(
 @Composable
 internal fun BoxScope.PanelLabel(text: String, color: Color) = Label(text, color, 15.sp)
 
+/** Noto Sans Ethiopic, bundled so fidel look the same on every phone instead of depending on the system fallback. */
+private val EthiopicFont = FontFamily(
+    Font(R.font.noto_sans_ethiopic_regular, FontWeight.Normal),
+    Font(R.font.noto_sans_ethiopic_medium, FontWeight.Medium),
+)
+
+private fun hasEthiopic(s: String): Boolean {
+    for (c in s) if (c.code in 0x1200..0x139F) return true
+    return false
+}
+
 @Composable
 internal fun Label(
     text: String, color: Color, size: TextUnit, modifier: Modifier = Modifier, maxLines: Int = 1,
     weight: FontWeight = FontWeight.Normal, overflow: TextOverflow = TextOverflow.Clip,
 ) {
+    val family = remember(text) { if (hasEthiopic(text)) EthiopicFont else null }
     BasicText(
         text,
         modifier,
-        style = TextStyle(color = color, fontSize = size, fontWeight = weight, textAlign = TextAlign.Center),
+        style = TextStyle(color = color, fontSize = size, fontWeight = weight, textAlign = TextAlign.Center, fontFamily = family),
         maxLines = maxLines,
         overflow = overflow,
     )
@@ -530,18 +650,28 @@ private suspend fun PointerInputScope.backspaceGesture(pressed: MutableState<Boo
     }
 }
 
-/** Tap = space. Horizontal drag = cursor scrub, or language switch (setting). */
+/**
+ * Tap = space.
+ *  - SWITCH_LANGUAGE (default): swipe sideways to change language; the caption follows the finger via [onDrag]. Press and
+ *    hold first, then drag, to move the cursor instead.
+ *  - CURSOR: drag always scrubs the cursor.
+ * Where the bar has no caption (symbols, emoji) [canSwitch] is false and a drag simply moves the cursor.
+ */
 private suspend fun PointerInputScope.spaceGesture(
     pressed: MutableState<Boolean>,
     cb: () -> KeyboardCallbacks,
     mode: () -> SpaceMode,
+    onDrag: (Float) -> Unit,
+    canSwitch: () -> Boolean,
 ) {
     val stepPx = 14.dp.toPx()
-    val switchPx = 80.dp.toPx()
+    val switchPx = 44.dp.toPx()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         pressed.value = true
         cb().onKeyFeedback()
+        val swipeSwitches = mode() == SpaceMode.SWITCH_LANGUAGE && canSwitch()
+        var scrub = !swipeSwitches
         var acc = 0f
         var total = 0f
         var dragged = false
@@ -551,21 +681,29 @@ private suspend fun PointerInputScope.spaceGesture(
             if (!ch.pressed) break
             val dx = ch.position.x - ch.previousPosition.x
             total += dx
-            if (!dragged && abs(total) > viewConfiguration.touchSlop) dragged = true
+            if (!dragged && abs(total) > viewConfiguration.touchSlop) {
+                dragged = true
+                // Held before moving: this is a cursor scrub, not a language swipe.
+                if (swipeSwitches && ch.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) scrub = true
+            }
             if (dragged) {
                 ch.consume()
-                if (mode() == SpaceMode.CURSOR) {
+                if (scrub) {
                     acc += dx
                     while (abs(acc) >= stepPx) {
                         val dir = if (acc < 0) -1 else 1
                         cb().onMoveCursor(dir)
                         acc -= dir * stepPx
                     }
+                } else {
+                    val limit = size.width / 2f
+                    onDrag(total.coerceIn(-limit, limit))
                 }
             }
         }
+        onDrag(0f)
         pressed.value = false
         if (!dragged) cb().onKey(KeyAction.Space)
-        else if (mode() == SpaceMode.SWITCH_LANGUAGE && abs(total) > switchPx) cb().onKey(KeyAction.ToggleLanguage)
+        else if (!scrub && abs(total) > switchPx) cb().onKey(KeyAction.ToggleLanguage)
     }
 }

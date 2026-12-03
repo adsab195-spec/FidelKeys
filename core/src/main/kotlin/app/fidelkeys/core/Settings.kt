@@ -16,6 +16,9 @@ data class KeyboardSettings(
     /** Show a "Paste" chip above the keys right after something is copied / a screenshot is taken. */
     val pasteSuggestion: Boolean = true,
     val ethiopicDigits: Boolean = false,
-    val spaceMode: SpaceMode = SpaceMode.CURSOR,
+    /** Swipe the space bar to change language (hold, then drag, to move the cursor). */
+    val spaceMode: SpaceMode = SpaceMode.SWITCH_LANGUAGE,
+    /** Dedicated 1-0 row above the letters. */
+    val numberRow: Boolean = true,
     val oneHanded: OneHanded = OneHanded.OFF,
 )

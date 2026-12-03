@@ -38,7 +38,9 @@ object SettingsStore {
         clipboard = prefs.getBoolean("clipboard", true),
         pasteSuggestion = prefs.getBoolean("pasteHint", true),
         ethiopicDigits = prefs.getBoolean("ethDigits", false),
-        spaceMode = runCatching { SpaceMode.valueOf(prefs.getString("space", "") ?: "") }.getOrDefault(SpaceMode.CURSOR),
+        // New key name: everyone gets the new default (swipe the space bar to change language).
+        spaceMode = runCatching { SpaceMode.valueOf(prefs.getString("spaceMode2", "") ?: "") }.getOrDefault(SpaceMode.SWITCH_LANGUAGE),
+        numberRow = prefs.getBoolean("numberRow", true),
         oneHanded = runCatching { OneHanded.valueOf(prefs.getString("oneHanded", "") ?: "") }.getOrDefault(OneHanded.OFF),
     )
 
@@ -53,7 +55,8 @@ object SettingsStore {
             .putBoolean("clipboard", s.clipboard)
             .putBoolean("pasteHint", s.pasteSuggestion)
             .putBoolean("ethDigits", s.ethiopicDigits)
-            .putString("space", s.spaceMode.name)
+            .putString("spaceMode2", s.spaceMode.name)
+            .putBoolean("numberRow", s.numberRow)
             .putString("oneHanded", s.oneHanded.name)
             .apply()
     }

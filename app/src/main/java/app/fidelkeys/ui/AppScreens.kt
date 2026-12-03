@@ -104,7 +104,7 @@ private fun SetupScreen() {
         OutlinedTextField(test, { test = it }, Modifier.fillMaxWidth(), label = { Text("Type here") })
         Text(
             "Tip: tap a fidel, then pick the vowel form from the strip above the keys. " +
-                "Long-press ሀ አ ደ ገ ጸ for ኀ ዐ ዸ ጘ ፀ. Drag on the space bar to move the cursor; glide left on ⌫ to delete fast.",
+                "Long-press any key with a small corner symbol (ሀ ቀ ከ አ ደ ገ ጸ …) for its other forms. Swipe the language name on the space bar to switch language; glide left on ⌫ to delete fast.",
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -183,13 +183,19 @@ private fun SettingsScreen() {
         ToggleRow("Suggestions", s.suggestions) { v -> SettingsStore.update { copy(suggestions = v) } }
         ToggleRow("Paste suggestion (after copy / screenshot)", s.pasteSuggestion) { v -> SettingsStore.update { copy(pasteSuggestion = v) } }
         ToggleRow("Clipboard history", s.clipboard) { v -> SettingsStore.update { copy(clipboard = v) } }
+        ToggleRow("Number row above the letters (1 2 3 …)", s.numberRow) { v -> SettingsStore.update { copy(numberRow = v) } }
         ToggleRow("Ethiopic digits by default (፩ ፪ ፫)", s.ethiopicDigits) { v -> SettingsStore.update { copy(ethiopicDigits = v) } }
 
         Text("Space bar swipe")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(s.spaceMode == SpaceMode.CURSOR, { SettingsStore.update { copy(spaceMode = SpaceMode.CURSOR) } }, { Text("Move cursor") })
             FilterChip(s.spaceMode == SpaceMode.SWITCH_LANGUAGE, { SettingsStore.update { copy(spaceMode = SpaceMode.SWITCH_LANGUAGE) } }, { Text("Switch language") })
+            FilterChip(s.spaceMode == SpaceMode.CURSOR, { SettingsStore.update { copy(spaceMode = SpaceMode.CURSOR) } }, { Text("Move cursor") })
         }
+        Text(
+            if (s.spaceMode == SpaceMode.SWITCH_LANGUAGE) "Swipe the language name on the space bar left or right to switch. Press and hold, then drag, to move the cursor."
+            else "Drag on the space bar to move the cursor.",
+            style = MaterialTheme.typography.bodySmall,
+        )
 
         Text("One-handed mode")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,6 +1,7 @@
 package app.fidelkeys.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,10 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.fidelkeys.core.KeyShape
 import app.fidelkeys.core.KeyboardThemeSpec
 
 private val SAMPLE = listOf(
@@ -26,31 +27,30 @@ private val SAMPLE = listOf(
     "ደ ጀ ገ ጠ ጨ ጰ ጸ ፈ ፐ".split(" "),
 )
 
-/** Miniature live preview of a theme: same colors, shape and glyphs as the real keyboard. */
+private const val PREVIEW_SCALE = 0.4f
+
+/** Miniature live preview of a theme: same colors, key style (raised / gradient / palette) and glyphs as the real keyboard. */
 @Composable
 fun MiniKeyboardPreview(spec: KeyboardThemeSpec, modifier: Modifier = Modifier, selected: Boolean = false) {
     val theme = remember(spec.id) { ResolvedTheme(spec) }
-    val keyShape = when (spec.shape) {
-        KeyShape.ROUNDED -> RoundedCornerShape(5.dp)
-        KeyShape.PILL -> CircleShape
-        KeyShape.FLAT -> RoundedCornerShape(1.dp)
-    }
+    fun Modifier.miniKey(fill: Color, tint: Int = -1) =
+        this.height(17.dp).drawBehind { with(theme) { drawKey(fill, 0f, tint, PREVIEW_SCALE) } }
+
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(theme.background).padding(5.dp)) {
-        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
-            SAMPLE.forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
-                    row.forEach { g ->
-                        Box(
-                            Modifier.weight(1f).height(16.dp).clip(keyShape).background(theme.key),
-                            contentAlignment = Alignment.Center,
-                        ) { Label(g, theme.text, 8.sp) }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            SAMPLE.forEachIndexed { r, row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    row.forEachIndexed { i, g ->
+                        Box(Modifier.weight(1f).miniKey(theme.key, i + r * 2), contentAlignment = Alignment.Center) {
+                            Label(g, theme.keyText, 8.sp)
+                        }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
-                Box(Modifier.weight(1.2f).height(16.dp).clip(keyShape).background(theme.keyFunction))
-                Box(Modifier.weight(5f).height(16.dp).clip(keyShape).background(theme.key))
-                Box(Modifier.weight(1.2f).height(16.dp).clip(keyShape).background(theme.accent))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Box(Modifier.weight(1.2f).miniKey(theme.keyFunction))
+                Box(Modifier.weight(5f).miniKey(theme.key))
+                Box(Modifier.weight(1.2f).miniKey(theme.accent))
             }
         }
         if (selected) {

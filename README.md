@@ -35,8 +35,11 @@ Unicode stores each fidel row as 8 consecutive code points, so the vowel strip i
 **Typing flow:** tap ለ → ለ is committed and the strip shows ለ ሉ ሊ ላ ሌ ል ሎ ሏ → tap a form to replace it (or just keep typing). Moving the cursor cancels the strip.
 
 ## Features map
-Language toggle `EN`/`አ` (+ optional space-bar swipe) · independent AM/EN dictionaries · homophone-tolerant Amharic search (ሠላም finds ሰላም, ሱላ finds ሰላም) · English autocorrect with backspace-undo · learned words and bigrams · Ethiopic numerals (`፩` toggle, `፻` converts typed digits, e.g. 2024 → ፳፻፳፬) · double-space → `።` / `.` · space-bar cursor scrub · glide-left backspace · clipboard history · emoji panel with recents · one-handed mode · 17 themes with My/New tabs and filter chips · key height and haptics.
+Language toggle `EN`/`አ` + swipe the language name on the space bar (hold, then drag, moves the cursor) · independent AM/EN dictionaries · homophone-tolerant Amharic search (ሠላም finds ሰላም, ሱላ finds ሰላም) · English autocorrect with backspace-undo · learned words and bigrams · Ethiopic numerals (`፩` toggle, `፻` converts typed digits, e.g. 2024 → ፳፻፳፬) · double-space → `።` / `.` · space-bar cursor scrub · glide-left backspace · clipboard history · emoji panel with recents · one-handed mode · 29 themes (flat, gradient, raised-3D, glass/outline and per-key rainbow palettes) with My/New tabs and filter chips · optional 1-0 number row · scrollable suggestion bar · key height and haptics.
 Long-press ሀ አ ደ ገ ጸ for ኀ ዐ ዸ ጘ ፀ. Digits on the English top row via long-press.
+
+## Fonts
+Fidel are drawn with a bundled **Noto Sans Ethiopic** (Regular + Medium, `res/font/`), so they look the same on every phone. SIL Open Font License 1.1, text in `licenses/NotoSansEthiopic-OFL.txt`.
 
 ## Performance notes
 Dictionaries are frozen into sorted arrays (by word, homophone key and vowel-less skeleton key), so lookups are a binary search plus a scan of the matching range (about 1-3 ms for a single-letter prefix and microseconds beyond that, measured on a desktop JVM with 140k Amharic words). Loading happens on a background thread (`Engine`) and is swapped in atomically; learned words carry over. Heap cost of the full Amharic dictionary is roughly 30 MB.

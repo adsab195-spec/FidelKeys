@@ -1,6 +1,13 @@
 package app.fidelkeys.core
 
-enum class KeyShape { ROUNDED, PILL, FLAT }
+enum class KeyShape { ROUNDED, PILL, FLAT, BUBBLE }
+
+/**
+ * How a key face is painted.
+ * FLAT = one color; GRADIENT = soft top-to-bottom shading; RAISED = shaded face on a darker lip (3D, like a physical key);
+ * OUTLINE = flat face with a colored border (neon / glass looks).
+ */
+enum class KeyStyle { FLAT, GRADIENT, RAISED, OUTLINE }
 enum class ThemeCategory { COLOR, PLAIN }
 enum class Brightness { LIGHT, DARK, AMOLED }
 
@@ -21,6 +28,19 @@ data class KeyboardThemeSpec(
     val accent: Long,
     val accentText: Long,
     val shape: KeyShape = KeyShape.ROUNDED,
+    val keyStyle: KeyStyle = KeyStyle.FLAT,
+    /** Lighter top of a GRADIENT / RAISED key face (0 = derive from [key]). */
+    val keyTop: Long = 0,
+    /** Darker lip under a RAISED key (0 = derive from [key]). */
+    val keyEdge: Long = 0,
+    /** Border color for OUTLINE keys (0 = none). */
+    val border: Long = 0,
+    /** When not empty, letter keys cycle through these colors (rainbow / candy keyboards). */
+    val palette: List<Long> = emptyList(),
+    /** Optional overrides when the text on keys must differ from the text on the bar (0 = use [text] / [hint]). */
+    val keyText: Long = 0,
+    val keyHint: Long = 0,
+    val functionText: Long = 0,
 )
 
 enum class ThemeFilter(val label: String) {
@@ -46,6 +66,14 @@ object ThemeCatalog {
                      text: Long, hint: Long, accent: Long, accentText: Long, stripes: Boolean = false,
                      shape: KeyShape = KeyShape.ROUNDED) =
         KeyboardThemeSpec(id, name, ThemeCategory.COLOR, br, bg, stripes, key, fn, pressed, text, hint, accent, accentText, shape)
+
+    private fun fancy(id: String, name: String, br: Brightness, bg: List<Long>, key: Long, fn: Long, pressed: Long,
+                      text: Long, hint: Long, accent: Long, accentText: Long, style: KeyStyle,
+                      shape: KeyShape = KeyShape.ROUNDED, keyTop: Long = 0, keyEdge: Long = 0, border: Long = 0,
+                      palette: List<Long> = emptyList(), keyText: Long = 0, keyHint: Long = 0, functionText: Long = 0,
+                      category: ThemeCategory = ThemeCategory.COLOR) =
+        KeyboardThemeSpec(id, name, category, br, bg, false, key, fn, pressed, text, hint, accent, accentText, shape,
+            style, keyTop, keyEdge, border, palette, keyText, keyHint, functionText)
 
     val all: List<KeyboardThemeSpec> = listOf(
         solid("round_light", "Round Light", Brightness.LIGHT, 0xFFD9D9DC, 0xFFFFFFFF, 0xFFC4C4C9, 0xFFB0B0B6,
@@ -83,6 +111,53 @@ object ThemeCatalog {
             0x3300E5FF, 0x2200E5FF, 0x6600E5FF, 0xFFE0F7FF, 0xFF8FB8C8, 0xFFFF2E93, 0xFFFFFFFF, shape = KeyShape.PILL),
         solid("paper", "Paper", Brightness.LIGHT, 0xFFF7F3EA, 0xFFFFFFFF, 0xFFEAE3D3, 0xFFD8CFBA,
             0xFF3B342A, 0xFF8D8372, 0xFF8D6E63, 0xFFFFFFFF, KeyShape.FLAT),
+
+        // ---- Raised / gradient / colorful key themes ----
+        fancy("graphite3d", "Graphite 3D", Brightness.DARK, listOf(0xFF3A3F45),
+            key = 0xFF50565C, fn = 0xFF3E4349, pressed = 0xFF6F757C, text = 0xFFFFFFFF, hint = 0xFFB4BAC1,
+            accent = 0xFF6EC1FF, accentText = 0xFF06233A, style = KeyStyle.RAISED, keyTop = 0xFF646A71, keyEdge = 0xFF272A2E,
+            category = ThemeCategory.PLAIN),
+        fancy("pitch_blue", "Pitch Blue", Brightness.AMOLED, listOf(0xFF000000),
+            key = 0xFF2A2A2D, fn = 0xFF1A1A1C, pressed = 0xFF4A4A50, text = 0xFFEFEFF1, hint = 0xFF8E8E96,
+            accent = 0xFF4FC3F7, accentText = 0xFF00212F, style = KeyStyle.GRADIENT, keyTop = 0xFF3A3A3E,
+            category = ThemeCategory.PLAIN),
+        fancy("rainbow", "Rainbow Keys", Brightness.DARK, listOf(0xFF15121F, 0xFF241C3A),
+            key = 0xFF332D4D, fn = 0xFF3B3558, pressed = 0xFF5A5380, text = 0xFFFFFFFF, hint = 0xFFC9C3E6,
+            accent = 0xFFFFE066, accentText = 0xFF2A2300, style = KeyStyle.RAISED, shape = KeyShape.BUBBLE,
+            keyEdge = 0x66000000,
+            palette = listOf(0xFFFF8FA3, 0xFFFFB86B, 0xFFFFE066, 0xFF7BE495, 0xFF74C0FC, 0xFFB197FC),
+            keyText = 0xFF1B1530, keyHint = 0xAA1B1530, functionText = 0xFFFFFFFF),
+        fancy("candy", "Candy Pop", Brightness.LIGHT, listOf(0xFFFF9A9E, 0xFFFECFEF, 0xFFA1C4FD),
+            key = 0xFFFFFFFF, fn = 0xFFFFD6EA, pressed = 0xFFFFC2DE, text = 0xFF4A2040, hint = 0xFF8A5A7C,
+            accent = 0xFFFF4D8D, accentText = 0xFFFFFFFF, style = KeyStyle.RAISED, shape = KeyShape.BUBBLE,
+            keyTop = 0xFFFFFFFF, keyEdge = 0x66B0508A),
+        fancy("mango", "Mango Sorbet", Brightness.LIGHT, listOf(0xFFFFE259, 0xFFFFA751),
+            key = 0x73FFFFFF, fn = 0x4DFFFFFF, pressed = 0xCCFFFFFF, text = 0xFF3A2200, hint = 0xFF6B4410,
+            accent = 0xFFD9480F, accentText = 0xFFFFFFFF, style = KeyStyle.OUTLINE, shape = KeyShape.BUBBLE,
+            border = 0x99FFFFFF),
+        fancy("mint", "Fresh Mint", Brightness.LIGHT, listOf(0xFFD4FC79, 0xFF96E6A1),
+            key = 0xFFFFFFFF, fn = 0xFFE3F7D3, pressed = 0xFFC8EFC9, text = 0xFF12351F, hint = 0xFF4C7A5A,
+            accent = 0xFF0BA360, accentText = 0xFFFFFFFF, style = KeyStyle.RAISED, keyTop = 0xFFFFFFFF, keyEdge = 0x6638A169),
+        fancy("lavender", "Lavender Dream", Brightness.LIGHT, listOf(0xFFE0C3FC, 0xFF8EC5FC),
+            key = 0xB3FFFFFF, fn = 0x80FFFFFF, pressed = 0xE6FFFFFF, text = 0xFF2B2358, hint = 0xFF5B518F,
+            accent = 0xFF7F5AF0, accentText = 0xFFFFFFFF, style = KeyStyle.GRADIENT, shape = KeyShape.BUBBLE,
+            keyTop = 0xE6FFFFFF),
+        fancy("skyline", "Skyline", Brightness.LIGHT, listOf(0xFF89F7FE, 0xFF66A6FF),
+            key = 0xFFFFFFFF, fn = 0xFFD9ECFF, pressed = 0xFFBFDDFF, text = 0xFF0D2B52, hint = 0xFF4A6A94,
+            accent = 0xFF1565FF, accentText = 0xFFFFFFFF, style = KeyStyle.RAISED, keyTop = 0xFFFFFFFF, keyEdge = 0x66306BB8),
+        fancy("cyber", "Cyber Pink", Brightness.DARK, listOf(0xFF0B0B1A, 0xFF1F0B35),
+            key = 0xFF1C1633, fn = 0xFF140F26, pressed = 0xFF3A2A66, text = 0xFFFFF0FA, hint = 0xFF67E8F9,
+            accent = 0xFFFF2E93, accentText = 0xFFFFFFFF, style = KeyStyle.OUTLINE, border = 0xCCFF2E93),
+        fancy("royal", "Royal Gold", Brightness.DARK, listOf(0xFF0D0D14),
+            key = 0xFF23212C, fn = 0xFF17161D, pressed = 0xFF3B3848, text = 0xFFF5D98B, hint = 0xFFB89B4A,
+            accent = 0xFFE6B422, accentText = 0xFF221A00, style = KeyStyle.RAISED, keyTop = 0xFF2F2C3A, keyEdge = 0xFF000000),
+        fancy("buna", "Buna (Coffee)", Brightness.DARK, listOf(0xFF3E2723, 0xFF5D4037),
+            key = 0xFF8D6E63, fn = 0xFF6D4C41, pressed = 0xFFB08F82, text = 0xFFFFF3E0, hint = 0xFFE0D2CC,
+            accent = 0xFFFFB74D, accentText = 0xFF2B1A00, style = KeyStyle.RAISED, keyTop = 0xFFA1887F, keyEdge = 0xFF2B1A15),
+        fancy("berry", "Berry Blast", Brightness.DARK, listOf(0xFF3A1C71, 0xFFD76D77, 0xFFFFAF7B),
+            key = 0x40FFFFFF, fn = 0x26FFFFFF, pressed = 0x80FFFFFF, text = 0xFFFFFFFF, hint = 0xFFFFE9F0,
+            accent = 0xFFFFFFFF, accentText = 0xFF5A1850, style = KeyStyle.OUTLINE, shape = KeyShape.BUBBLE,
+            border = 0x66FFFFFF),
     )
 
     val defaultInstalled: Set<String> = all.take(9).map { it.id }.toSet()

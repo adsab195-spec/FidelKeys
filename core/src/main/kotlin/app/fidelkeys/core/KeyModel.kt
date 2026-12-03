@@ -64,7 +64,8 @@ object Layouts {
         label = cp.toChar().toString(),
         id = "s$cp",
         longPressAction = alt?.let { KeyAction.Syllable(it.toChar()) },
-        hint = alt?.toChar()?.toString(),
+        // Corner hint = what a long press offers first: the homophone, else the labialized form (ቀ -> ቈ, ከ -> ኰ).
+        hint = alt?.toChar()?.toString() ?: Fidel.labiovelarForms(cp.toChar()).firstOrNull()?.toString(),
     )
 
     private fun txt(s: String, weight: Float = 1f, kind: KeyKind = KeyKind.LETTER, id: String = "t$s") =
@@ -86,6 +87,9 @@ object Layouts {
     /** Strip shown above the Amharic grid when no fidel is pending (like the reference screenshot). */
     val amharicPunctuation: List<KeyDef> =
         Fidel.PUNCTUATION.map { txt(it.toString()) } + txt("?")
+
+    /** Compact 1-0 row shown above the letters (long-press still offers fractions / superscripts). */
+    val numberRow: List<KeyDef> = "1234567890".map { txt(it.toString(), id = "n$it") }
 
     val amharic: List<List<KeyDef>> = listOf(
         listOf(0x1200 to 0x1280, 0x1208 to null, 0x1210 to null, 0x1218 to null, 0x1220 to null, 0x1228 to null,
