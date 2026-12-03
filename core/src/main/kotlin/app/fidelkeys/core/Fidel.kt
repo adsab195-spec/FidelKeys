@@ -18,8 +18,12 @@ object Fidel {
         c.code in BLOCK_START..BLOCK_END && (c.code - BLOCK_START) % 8 == 0
 
     /** The 8 forms of a base consonant (first order first). */
-    fun forms(base: Char): List<Char> =
-        if (isRegularBase(base)) List(8) { (base.code + it).toChar() } else listOf(base)
+    fun forms(base: Char): List<Char> {
+        if (!isRegularBase(base)) return listOf(base)
+        // For ቀ ከ ገ ኀ the 8th grid cell (ቇ ኯ ጏ ኏) is a rarely used form; show the labialized "a" instead (ቋ ኳ ጓ ኋ).
+        val lab = LABIOVELARS[base]
+        return List(8) { i -> if (i == 7 && lab != null) lab[2] else (base.code + i).toChar() }
+    }
 
     /** Labiovelar series (qʷ, kʷ, gʷ, ḥʷ) live outside the regular 8-grid: ä i a e ə. */
     private val LABIOVELARS: Map<Char, List<Char>> = mapOf(

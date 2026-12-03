@@ -13,6 +13,8 @@ data class KeyboardSettings(
     val autocorrect: Boolean = true,
     val suggestions: Boolean = true,
     val clipboard: Boolean = true,
+    /** Show a "Paste" chip above the keys right after something is copied / a screenshot is taken. */
+    val pasteSuggestion: Boolean = true,
     val ethiopicDigits: Boolean = false,
     val spaceMode: SpaceMode = SpaceMode.CURSOR,
     val oneHanded: OneHanded = OneHanded.OFF,

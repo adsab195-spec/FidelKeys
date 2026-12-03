@@ -97,7 +97,7 @@ internal fun ClipboardPanel(
                                 maxLines = 2,
                             )
                         }
-                        Box(Modifier.clickable { cb.onDeleteClip(c) }.padding(12.dp)) { Label("✕", theme.hint, 15.sp) }
+                        Box(Modifier.clickable { cb.onDeleteClip(c) }.padding(12.dp)) { GlyphIcon(Glyph.CLOSE, theme.hint, size = 18.dp) }
                     }
                 }
             }
@@ -117,16 +117,16 @@ private fun PanelBottomBar(
         }
         PanelButton("?12", theme, Modifier.weight(1.5f)) { cb.onKey(KeyAction.ToLayer(Layer.SYMBOLS)) }
         Box(Modifier.weight(4f))
-        if (onBackspace != null) PanelButton("⌫", theme, Modifier.weight(1.5f)) { onBackspace() }
+        if (onBackspace != null) PanelButton("", theme, Modifier.weight(1.5f), Glyph.BACKSPACE) { onBackspace() }
     }
 }
 
 @Composable
-private fun PanelButton(label: String, theme: ResolvedTheme, modifier: Modifier, onTap: () -> Unit) {
+private fun PanelButton(label: String, theme: ResolvedTheme, modifier: Modifier, glyph: Glyph? = null, onTap: () -> Unit) {
     Box(
         modifier.fillMaxSize().padding(2.5.dp, 3.5.dp)
             .background(theme.keyFunction, RoundedCornerShape(14.dp))
             .clickable { onTap() },
         contentAlignment = Alignment.Center,
-    ) { Label(label, theme.text, 15.sp) }
+    ) { if (glyph != null) GlyphIcon(glyph, theme.text, size = 24.dp) else Label(label, theme.text, 15.sp) }
 }

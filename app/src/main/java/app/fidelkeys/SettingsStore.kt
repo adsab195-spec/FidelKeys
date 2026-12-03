@@ -36,6 +36,7 @@ object SettingsStore {
         autocorrect = prefs.getBoolean("autocorrect", true),
         suggestions = prefs.getBoolean("suggestions", true),
         clipboard = prefs.getBoolean("clipboard", true),
+        pasteSuggestion = prefs.getBoolean("pasteHint", true),
         ethiopicDigits = prefs.getBoolean("ethDigits", false),
         spaceMode = runCatching { SpaceMode.valueOf(prefs.getString("space", "") ?: "") }.getOrDefault(SpaceMode.CURSOR),
         oneHanded = runCatching { OneHanded.valueOf(prefs.getString("oneHanded", "") ?: "") }.getOrDefault(OneHanded.OFF),
@@ -50,6 +51,7 @@ object SettingsStore {
             .putBoolean("autocorrect", s.autocorrect)
             .putBoolean("suggestions", s.suggestions)
             .putBoolean("clipboard", s.clipboard)
+            .putBoolean("pasteHint", s.pasteSuggestion)
             .putBoolean("ethDigits", s.ethiopicDigits)
             .putString("space", s.spaceMode.name)
             .putString("oneHanded", s.oneHanded.name)

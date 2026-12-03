@@ -38,33 +38,20 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
         }
     }
 
-    /** Soft contact shadow under each key; light themes get a fainter one. Skipped for translucent keys. */
-    private val shadow = Color.Black.copy(alpha = if (spec.brightness == Brightness.LIGHT) 0.16f else 0.34f)
-
     fun DrawScope.corner(): CornerRadius {
         val r = when (spec.shape) {
-            KeyShape.ROUNDED -> 14.dp.toPx()
+            KeyShape.ROUNDED -> 12.dp.toPx()
             KeyShape.PILL -> size.minDimension / 2f
             KeyShape.FLAT -> 6.dp.toPx()
         }
         return CornerRadius(r, r)
     }
 
-    /** Modern key surface: rounded body, 1.5dp contact shadow, and a slight "sink" while pressed. */
+    /** Flat, crisp key surface that sinks slightly while pressed. */
     fun DrawScope.drawKey(fill: Color, pressed: Boolean) {
-        val r = corner()
-        val lift = 1.5.dp.toPx()
         val s = if (pressed) 0.95f else 1f
         scale(s, s, pivot = center) {
-            val opaque = fill.alpha >= 0.99f
-            if (opaque && !pressed) {
-                drawRoundRect(shadow, topLeft = Offset(0f, lift), size = size, cornerRadius = r)
-            }
-            drawRoundRect(
-                if (pressed) keyPressed else fill,
-                size = if (opaque && !pressed) androidx.compose.ui.geometry.Size(size.width, size.height - lift) else size,
-                cornerRadius = r,
-            )
+            drawRoundRect(if (pressed) keyPressed else fill, cornerRadius = corner())
         }
     }
 }

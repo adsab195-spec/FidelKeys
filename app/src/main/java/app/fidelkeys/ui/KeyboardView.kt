@@ -1,6 +1,8 @@
 package app.fidelkeys.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -12,9 +14,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -24,7 +30,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,9 +75,14 @@ class KeyboardCallbacks(
     val onSetOneHanded: (OneHanded) -> Unit,
     val onDeleteClip: (String) -> Unit,
     val onClearClips: () -> Unit,
+    val onPaste: () -> Unit,
+    val onDismissPaste: () -> Unit,
 )
 
-internal val BAR_H = 44.dp
+/** A freshly copied item (text or screenshot) offered as a one-tap "Paste" chip. */
+class PasteOffer(val id: Long, val text: String?, val thumb: ImageBitmap?, val isImage: Boolean)
+
+internal val BAR_H = 46.dp
 internal const val BASE_KEY_DP = 54f
 
 @Composable
@@ -77,11 +92,12 @@ fun KeyboardRoot(
     theme: ResolvedTheme,
     clips: List<String>,
     recents: List<String>,
+    paste: PasteOffer?,
     cb: KeyboardCallbacks,
 ) {
     val keyH = (BASE_KEY_DP * settings.keyHeightScale).dp
     val body: @Composable (Modifier) -> Unit = { m ->
-        KeyboardBody(m, state, settings, theme, keyH, clips, recents, cb)
+        KeyboardBody(m, state, settings, theme, keyH, clips, recents, paste, cb)
     }
     Box(Modifier.fillMaxWidth().background(theme.background)) {
         when (settings.oneHanded) {
@@ -124,12 +140,14 @@ private fun KeyboardBody(
     keyH: Dp,
     clips: List<String>,
     recents: List<String>,
+    paste: PasteOffer?,
     cb: KeyboardCallbacks,
 ) {
     Column(modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp)) {
         when (state.layer) {
             Layer.AMHARIC, Layer.ENGLISH -> {
                 if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, cb)
+                else if (paste != null) PasteBar(paste, theme, cb)
                 else Toolbar(theme, cb)
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
                 val rows = if (state.layer == Layer.AMHARIC) Layouts.amharic else Layouts.english
@@ -151,23 +169,67 @@ private fun KeyboardBody(
 
 @Composable
 private fun Toolbar(theme: ResolvedTheme, cb: KeyboardCallbacks) {
-    Row(Modifier.fillMaxWidth().height(BAR_H).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        ToolbarButton("⚙", theme) { cb.onOpenApp("SETTINGS") }
-        ToolbarButton("🎨", theme) { cb.onOpenApp("THEMES") }
-        ToolbarButton("📋", theme) { cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
-        ToolbarButton("😊", theme) { cb.onKey(KeyAction.ToLayer(Layer.EMOJI)) }
-        ToolbarButton("↔", theme) { cb.onCycleOneHanded() }
+    Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+        ToolbarButton(Glyph.SETTINGS, theme) { cb.onOpenApp("SETTINGS") }
+        ToolbarButton(Glyph.THEMES, theme) { cb.onOpenApp("THEMES") }
+        ToolbarButton(Glyph.CLIPBOARD, theme) { cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
+        ToolbarButton(Glyph.EMOJI, theme) { cb.onKey(KeyAction.ToLayer(Layer.EMOJI)) }
+        ToolbarButton(Glyph.ONE_HAND, theme) { cb.onCycleOneHanded() }
     }
 }
 
+private fun ResolvedTheme.chip() = key.copy(alpha = key.alpha * 0.55f)
+
 @Composable
-private fun RowScope.ToolbarButton(glyph: String, theme: ResolvedTheme, onTap: () -> Unit) {
-    Box(
-        Modifier.weight(1f).fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp)
-            .background(theme.keyFunction.copy(alpha = theme.keyFunction.alpha * 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(50))
-            .clickable { onTap() },
-        contentAlignment = Alignment.Center,
-    ) { Label(glyph, theme.text, 19.sp) }
+private fun RowScope.ToolbarButton(glyph: Glyph, theme: ResolvedTheme, onTap: () -> Unit) {
+    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(38.dp).clip(CircleShape).background(theme.chip()).clickable { onTap() },
+            contentAlignment = Alignment.Center,
+        ) { GlyphIcon(glyph, theme.text, size = 21.dp) }
+    }
+}
+
+/** "Paste" chip shown right after a copy / screenshot: thumbnail (or clipboard icon) + label, back arrow to dismiss. */
+@Composable
+private fun PasteBar(offer: PasteOffer, theme: ResolvedTheme, cb: KeyboardCallbacks) {
+    val pill = RoundedCornerShape(50)
+    Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(48.dp).fillMaxHeight().clickable { cb.onDismissPaste() }, contentAlignment = Alignment.Center) {
+            GlyphIcon(Glyph.BACK, theme.text, size = 24.dp)
+        }
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.height(38.dp).clip(pill).background(theme.chip())
+                    .border(1.dp, theme.accent.copy(alpha = 0.55f), pill)
+                    .clickable { cb.onPaste() }
+                    .padding(start = 5.dp, end = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (offer.thumb != null) {
+                    Image(
+                        offer.thumb, null,
+                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                        GlyphIcon(if (offer.isImage) Glyph.THEMES else Glyph.CLIPBOARD, theme.text, size = 20.dp)
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Label("Paste", theme.text, 16.sp, weight = FontWeight.Medium)
+                offer.text?.let { t ->
+                    Spacer(Modifier.width(10.dp))
+                    Label(
+                        t.replace('\n', ' ').trim().take(22), theme.hint, 14.sp,
+                        Modifier.width(110.dp), overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.width(48.dp))
+    }
 }
 
 @Composable
@@ -200,7 +262,7 @@ private fun AmharicContextStrip(state: KeyboardState, theme: ResolvedTheme, cb: 
             forms.forEach { ch -> SmallKey(ch.toString(), theme, cb, fontSize = 20.sp) { cb.onVowel(ch) } }
             val base = state.pendingBase
             if (base != null && Fidel.hasLabiovelars(base)) {
-                SmallKey("ʷ", theme, cb, active = state.showLabiovelars) { cb.onToggleLabiovelars() }
+                SmallKey("", theme, cb, active = state.showLabiovelars, glyph = Glyph.DOTS) { cb.onToggleLabiovelars() }
             }
         }
     }
@@ -240,14 +302,18 @@ private fun RowScope.KeyButton(
     val curCb by rememberUpdatedState(cb)
     val curSpaceMode by rememberUpdatedState(spaceMode)
 
-    val active = def.action is KeyAction.Shift && state.shift != ShiftState.OFF
-    val isAccent = active || def.kind == KeyKind.ACCENT
-    val fill = when {
-        isAccent -> theme.accent
-        def.kind == KeyKind.FUNCTION -> theme.keyFunction
+    val shiftOn = def.action is KeyAction.Shift && state.shift != ShiftState.OFF
+    val fill = when (def.kind) {
+        KeyKind.FUNCTION, KeyKind.ACCENT -> theme.keyFunction
         else -> theme.key
     }
-    val textColor = if (isAccent) theme.accentText else theme.text
+    val textColor = theme.text
+    val glyph: Glyph? = when (def.action) {
+        KeyAction.Backspace -> Glyph.BACKSPACE
+        KeyAction.Enter -> Glyph.ENTER
+        KeyAction.Shift -> if (state.shift == ShiftState.LOCKED) Glyph.SHIFT_LOCK else Glyph.SHIFT
+        else -> null
+    }
 
     // Language / back keys show the layer you will jump to.
     val label = when (def.id) {
@@ -274,7 +340,9 @@ private fun RowScope.KeyButton(
         contentAlignment = Alignment.Center,
     ) {
         val big = def.kind == KeyKind.LETTER && label.length <= 2
-        Label(
+        if (glyph != null) {
+            GlyphIcon(glyph, if (shiftOn) theme.accent else textColor, size = 24.dp)
+        } else Label(
             label, if (def.kind == KeyKind.SPACE) theme.hint else textColor,
             if (big) 23.sp else if (def.kind == KeyKind.SPACE) 14.sp else 16.sp,
             weight = if (big) FontWeight.Medium else FontWeight.Normal,
@@ -288,7 +356,7 @@ private fun RowScope.KeyButton(
 @Composable
 private fun RowScope.SmallKey(
     label: String, theme: ResolvedTheme, cb: KeyboardCallbacks,
-    active: Boolean = false, fontSize: TextUnit = 17.sp, onTap: () -> Unit,
+    active: Boolean = false, fontSize: TextUnit = 17.sp, glyph: Glyph? = null, onTap: () -> Unit,
 ) {
     val pressed = remember { mutableStateOf(false) }
     val curCb by rememberUpdatedState(cb)
@@ -299,7 +367,10 @@ private fun RowScope.SmallKey(
             .drawBehind { with(theme) { drawKey(fill, pressed.value) } }
             .pointerInput(Unit) { tapGesture(pressed, { curCb }, onTap = { curTap() }, onLong = null) },
         contentAlignment = Alignment.Center,
-    ) { Label(label, if (active) theme.accentText else theme.text, fontSize, maxLines = 1) }
+    ) {
+        val c = if (active) theme.accentText else theme.text
+        if (glyph != null) GlyphIcon(glyph, c, size = 22.dp) else Label(label, c, fontSize, maxLines = 1)
+    }
 }
 
 @Composable
@@ -308,13 +379,14 @@ internal fun BoxScope.PanelLabel(text: String, color: Color) = Label(text, color
 @Composable
 internal fun Label(
     text: String, color: Color, size: TextUnit, modifier: Modifier = Modifier, maxLines: Int = 1,
-    weight: FontWeight = FontWeight.Normal,
+    weight: FontWeight = FontWeight.Normal, overflow: TextOverflow = TextOverflow.Clip,
 ) {
     BasicText(
         text,
         modifier,
         style = TextStyle(color = color, fontSize = size, fontWeight = weight, textAlign = TextAlign.Center),
         maxLines = maxLines,
+        overflow = overflow,
     )
 }
 

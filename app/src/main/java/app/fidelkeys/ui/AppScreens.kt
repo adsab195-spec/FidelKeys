@@ -181,6 +181,7 @@ private fun SettingsScreen() {
 
         ToggleRow("Autocorrect (English)", s.autocorrect) { v -> SettingsStore.update { copy(autocorrect = v) } }
         ToggleRow("Suggestions", s.suggestions) { v -> SettingsStore.update { copy(suggestions = v) } }
+        ToggleRow("Paste suggestion (after copy / screenshot)", s.pasteSuggestion) { v -> SettingsStore.update { copy(pasteSuggestion = v) } }
         ToggleRow("Clipboard history", s.clipboard) { v -> SettingsStore.update { copy(clipboard = v) } }
         ToggleRow("Ethiopic digits by default (፩ ፪ ፫)", s.ethiopicDigits) { v -> SettingsStore.update { copy(ethiopicDigits = v) } }
 

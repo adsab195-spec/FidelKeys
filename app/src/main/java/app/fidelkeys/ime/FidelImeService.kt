@@ -1,9 +1,16 @@
 package app.fidelkeys.ime
 
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.inputmethodservice.InputMethodService
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.text.InputType
@@ -16,8 +23,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -39,6 +50,7 @@ import app.fidelkeys.core.TextSink
 import app.fidelkeys.core.ThemeCatalog
 import app.fidelkeys.ui.KeyboardCallbacks
 import app.fidelkeys.ui.KeyboardRoot
+import app.fidelkeys.ui.PasteOffer
 import app.fidelkeys.ui.ResolvedTheme
 import kotlin.math.abs
 
@@ -62,12 +74,84 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     private val prefs by lazy { getSharedPreferences("fidelkeys_ime", Context.MODE_PRIVATE) }
     private val clipManager by lazy { getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
 
+    // ---- "Paste" chip: offered right after a copy / screenshot ------------------------------------
+    private val main = Handler(Looper.getMainLooper())
+    private var paste by mutableStateOf<PasteOffer?>(null)
+    private var inPasswordField by mutableStateOf(false)
+    private var pasteUri: Uri? = null
+    private var pasteMime: String? = null
+    private var pasteAt = 0L
+    private var pasteSeq = 0L
+
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        if (!SettingsStore.settings.clipboard) return@OnPrimaryClipChangedListener
         val clip = clipManager.primaryClip ?: return@OnPrimaryClipChangedListener
-        if (clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return@OnPrimaryClipChangedListener
-        val text = clip.getItemAt(0)?.coerceToText(this)?.toString()
-        if (!text.isNullOrBlank() && text.length < 2000) clipboard.add(text)
+        val desc = clip.description
+        if (desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
+            paste = null
+            return@OnPrimaryClipChangedListener
+        }
+        val item = clip.getItemAt(0) ?: return@OnPrimaryClipChangedListener
+        val imageMime = (0 until desc.mimeTypeCount).map { desc.getMimeType(it) }.firstOrNull { it.startsWith("image/") }
+        val uri = item.uri
+        if (imageMime != null && uri != null) {
+            offerImage(uri, imageMime)
+            return@OnPrimaryClipChangedListener
+        }
+        val text = item.coerceToText(this)?.toString()
+        if (!text.isNullOrBlank() && text.length < 2000) {
+            if (SettingsStore.settings.clipboard) clipboard.add(text)
+            offerText(text)
+        }
+    }
+
+    private fun offerText(text: String) {
+        pasteUri = null; pasteMime = null
+        pasteAt = SystemClock.elapsedRealtime()
+        paste = PasteOffer(++pasteSeq, text, null, isImage = false)
+    }
+
+    private fun offerImage(uri: Uri, mime: String) {
+        pasteUri = uri; pasteMime = mime
+        pasteAt = SystemClock.elapsedRealtime()
+        val id = ++pasteSeq
+        paste = PasteOffer(id, null, null, isImage = true)
+        Thread {
+            val bmp = runCatching { decodeThumb(uri, 112) }.getOrNull()
+            if (bmp != null) main.post {
+                if (pasteSeq == id) paste = PasteOffer(id, null, bmp.asImageBitmap(), isImage = true)
+            }
+        }.start()
+    }
+
+    private fun decodeThumb(uri: Uri, targetPx: Int): android.graphics.Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= targetPx && bounds.outHeight / (sample * 2) >= targetPx) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+    }
+
+    private fun doPaste() {
+        val offer = paste ?: return
+        val ic = currentInputConnection
+        val uri = pasteUri
+        val mime = pasteMime
+        paste = null
+        if (ic == null) return
+        if (uri != null && mime != null) {
+            val info = currentInputEditorInfo
+            val accepted = info != null && EditorInfoCompat.getContentMimeTypes(info)
+                .any { ClipDescription.compareMimeTypes(mime, it) }
+            val ok = accepted && InputConnectionCompat.commitContent(
+                ic, info!!,
+                InputContentInfoCompat(uri, ClipDescription("image", arrayOf(mime)), null),
+                if (Build.VERSION.SDK_INT >= 25) InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION else 0,
+                null,
+            )
+            // Editors without image support (plain EditText etc.) get the platform paste instead.
+            if (!ok) ic.performContextMenuAction(android.R.id.paste)
+        } else offer.text?.let { controller.commitText(it) }
     }
 
     override fun onCreate() {
@@ -97,7 +181,8 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             setContent {
                 val settings = SettingsStore.settings
                 val theme = remember(settings.themeId) { ResolvedTheme(ThemeCatalog.byId(settings.themeId)) }
-                KeyboardRoot(keyboardState, settings, theme, clipboard.items, recents, callbacks)
+                val offer = if (settings.pasteSuggestion && !inPasswordField) paste else null
+                KeyboardRoot(keyboardState, settings, theme, clipboard.items, recents, offer, callbacks)
             }
         }
     }
@@ -117,6 +202,9 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI,
             InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
         )
+        inPasswordField = isPassword
+        // A copied item is only offered for a couple of minutes.
+        if (SystemClock.elapsedRealtime() - pasteAt > 120_000L) paste = null
         val noPersonalization = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
 
         controller.autocorrect = s.autocorrect && !isPassword && !codeLike &&
@@ -189,6 +277,8 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             onSetOneHanded = { m -> SettingsStore.update { copy(oneHanded = m) } },
             onDeleteClip = { clipboard.remove(it) },
             onClearClips = { clipboard.clear() },
+            onPaste = { doPaste() },
+            onDismissPaste = { paste = null },
         )
     }
 

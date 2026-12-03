@@ -11,6 +11,12 @@ class FidelTest {
         assertEquals(s(0x1208, 0x1209, 0x120A, 0x120B, 0x120C, 0x120D, 0x120E, 0x120F), Fidel.forms('\u1208').joinToString(""))
     }
 
+    @Test fun eighthFormOfKaIsLabializedA() {
+        assertEquals(s(0x12A8, 0x12A9, 0x12AA, 0x12AB, 0x12AC, 0x12AD, 0x12AE, 0x12B3), Fidel.forms('\u12A8').joinToString("")) // ከ ... ኮ ኳ
+        assertEquals('\u1263', Fidel.forms('\u1260')[3])
+        assertEquals('\u120F', Fidel.forms('\u1208')[7]) // ሏ unchanged for ordinary bases
+    }
+
     @Test fun labiovelars() {
         assertEquals(5, Fidel.labiovelarForms('\u1240').size)
         assertTrue(Fidel.labiovelarForms('\u1208').isEmpty())

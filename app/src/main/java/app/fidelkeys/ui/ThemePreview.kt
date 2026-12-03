@@ -55,7 +55,7 @@ fun MiniKeyboardPreview(spec: KeyboardThemeSpec, modifier: Modifier = Modifier, 
         }
         if (selected) {
             Box(
-                Modifier.align(Alignment.Center).clip(CircleShape).background(Color(0xFFFFB300)).padding(8.dp),
+                Modifier.align(Alignment.Center).clip(CircleShape).background(Color(0xFF2F6BFF)).padding(8.dp),
                 contentAlignment = Alignment.Center,
             ) { Label("✓", Color.White, 18.sp) }
         }
