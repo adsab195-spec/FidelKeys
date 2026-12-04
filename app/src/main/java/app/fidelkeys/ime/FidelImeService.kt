@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
@@ -183,6 +184,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
                 val theme = remember(settings.themeId, settings.customThemes) { ResolvedTheme(ThemeCatalog.byId(settings.themeId)) }
                 val offer = if (settings.pasteSuggestion && !inPasswordField) paste else null
                 androidx.compose.runtime.LaunchedEffect(settings) { applySettings(settings) }
+                androidx.compose.runtime.LaunchedEffect(theme) { tintNavigationBar(theme) }
                 KeyboardRoot(keyboardState, settings, theme, clipboard.items, recents, offer, callbacks)
             }
         }
@@ -224,6 +226,18 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
                 keyboardState.layer == Layer.CLIPBOARD -> controller.onKey(KeyAction.BackToLetters)
         }
         controller.onStartInput()
+    }
+
+    /** Paint the system navigation bar in the keyboard's own background color instead of black. */
+    private fun tintNavigationBar(theme: ResolvedTheme) {
+        val w = window?.window ?: return
+        val argb = theme.spec.background.last()
+        runCatching {
+            w.navigationBarColor = argb
+            if (android.os.Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
+            val lum = androidx.compose.ui.graphics.Color(argb).luminance()
+            androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightNavigationBars = lum > 0.5f
+        }
     }
 
     private var fieldPassword = false

@@ -198,9 +198,9 @@ private fun KeyboardBody(
             }
             Layer.SYMBOLS -> {
                 SymbolStrip(state, theme, recents, cb)
-                // Same height as the letter layers, but with normal-sized keys: the spare row carries Ethiopic punctuation
+                // Same height as the letter layers, but with normal-sized keys: the spare row carries extra symbols
                 // instead of stretching every key vertically.
-                PunctuationRow(theme, cb)
+                ExtraSymbolsRow(theme, cb)
                 Layouts.symbols[state.symbolPage].forEachIndexed { r, row ->
                     KeyRow(row, state, theme, keyH, cb, settings.spaceMode, false, r)
                 }
@@ -339,11 +339,11 @@ private fun SymbolStrip(state: KeyboardState, theme: ResolvedTheme, recents: Lis
     }
 }
 
-/** Ethiopic punctuation (፡ ። ፣ ፤ ፥ ፦ ፧ ፨) and ?, as a full-width row of small keys. */
+/** Extra symbols (% ~ ^ | \ € £ ¥ •) as a full-width row of small keys. */
 @Composable
-private fun PunctuationRow(theme: ResolvedTheme, cb: KeyboardCallbacks) {
+private fun ExtraSymbolsRow(theme: ResolvedTheme, cb: KeyboardCallbacks) {
     Row(Modifier.fillMaxWidth().height(BAR_H)) {
-        Layouts.amharicPunctuation.forEach { k -> SmallKey(k.label, theme, cb) { cb.onKey(k.action) } }
+        Layouts.extraSymbols.forEach { k -> SmallKey(k.label, theme, cb) { cb.onKey(k.action) } }
     }
 }
 

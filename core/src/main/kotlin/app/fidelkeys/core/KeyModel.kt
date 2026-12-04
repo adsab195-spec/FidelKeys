@@ -90,6 +90,9 @@ object Layouts {
     val amharicPunctuation: List<KeyDef> =
         Fidel.PUNCTUATION.map { txt(it.toString()) } + txt("?")
 
+    /** Extra symbols for the symbols layer (the ones not on its two pages). */
+    val extraSymbols: List<KeyDef> = "%~^|\\€£¥•".map { txt(it.toString()) }
+
     /** Compact 1-0 row shown above the letters (long-press still offers fractions / superscripts). */
     val numberRow: List<KeyDef> = "1234567890".map { txt(it.toString(), id = "n$it") }
 
