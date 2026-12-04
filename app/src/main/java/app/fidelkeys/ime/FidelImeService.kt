@@ -231,7 +231,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     /** Paint the system navigation bar in the keyboard's own background color instead of black. */
     private fun tintNavigationBar(theme: ResolvedTheme) {
         val w = window?.window ?: return
-        val argb = theme.spec.background.last()
+        val argb: Int = theme.spec.background.last().toInt()
         runCatching {
             w.navigationBarColor = argb
             if (android.os.Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
