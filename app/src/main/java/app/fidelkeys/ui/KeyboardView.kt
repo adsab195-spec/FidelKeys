@@ -134,7 +134,7 @@ fun KeyboardRoot(
     popups.cellWpx = with(LocalDensity.current) { CELL_W.toPx() }
     CompositionLocalProvider(LocalKeyPopups provides popups) {
         Box(
-            Modifier.fillMaxWidth().background(theme.background)
+            Modifier.fillMaxWidth().themeBackground(theme)
                 .onSizeChanged { popups.rootWidthPx = it.width.toFloat() },
         ) {
             when (settings.oneHanded) {

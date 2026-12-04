@@ -306,13 +306,20 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         prefs.edit().putString("recents", recents.joinToString(" ")).apply()
     }
 
+    private val clickSound by lazy { KeyClick() }
+
     private fun feedback() {
-        if (SettingsStore.settings.keySound)
-            getSystemService(android.media.AudioManager::class.java)?.playSoundEffect(android.media.AudioManager.FX_KEYPRESS_STANDARD)
-        when (SettingsStore.settings.haptic) {
-            1 -> window.window?.decorView?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            2 -> getSystemService(Vibrator::class.java)
-                ?.vibrate(VibrationEffect.createOneShot(16, 190))
+        val st = SettingsStore.settings
+        if (st.keySound) clickSound.play()
+        if (st.haptic > 0) {
+            // Direct vibrator: works even when the system "touch feedback" switch is off.
+            val v = getSystemService(Vibrator::class.java) ?: return
+            if (!v.hasVibrator()) return
+            val fx = if (st.haptic == 1) {
+                if (android.os.Build.VERSION.SDK_INT >= 29) VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+                else VibrationEffect.createOneShot(12, 120)
+            } else VibrationEffect.createOneShot(30, 255)
+            v.vibrate(fx)
         }
     }
 

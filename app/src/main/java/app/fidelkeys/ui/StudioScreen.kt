@@ -171,6 +171,30 @@ private fun StudioEditor(initial: KeyboardThemeSpec, onCancel: () -> Unit, onSav
                 if (t.background.size > 1) OutlinedButton({ t = t.copy(background = t.background.dropLast(1)) }) { Text("Remove") }
             }
 
+            Section("Photo background")
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) importBackground(ctx, uri)?.let { t = t.copy(bgImage = it, bgZoom = 1f, bgPanX = 0f, bgPanY = 0f, bgBlur = 0f, bgOpacity = 1f) }
+                    ?: toast(ctx, "Could not open that image")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ picker.launch("image/*") }) { Text(if (t.bgImage.isEmpty()) "Import image" else "Change image") }
+                if (t.bgImage.isNotEmpty()) OutlinedButton({ t = t.copy(bgImage = "") }) { Text("Remove image") }
+            }
+            if (t.bgImage.isNotEmpty()) {
+                Text("Crop: zoom  ${"%.1f".format(t.bgZoom)}x")
+                Slider(t.bgZoom, { t = t.copy(bgZoom = it) }, valueRange = 1f..3f)
+                Text("Crop: move left / right")
+                Slider(t.bgPanX, { t = t.copy(bgPanX = it) }, valueRange = -1f..1f)
+                Text("Crop: move up / down")
+                Slider(t.bgPanY, { t = t.copy(bgPanY = it) }, valueRange = -1f..1f)
+                Text("Blur  ${t.bgBlur.toInt()}")
+                Slider(t.bgBlur, { t = t.copy(bgBlur = it) }, valueRange = 0f..25f)
+                Text("Opacity  ${(t.bgOpacity * 100).toInt()}%")
+                Slider(t.bgOpacity, { t = t.copy(bgOpacity = it) }, valueRange = 0f..1f)
+                Text("Tip: turn on \"Apple glass\" so keys stay readable over the photo.", style = MaterialTheme.typography.bodySmall)
+            }
+
             Section("Colors")
             colorField("Key", t.key) { copy(key = it) }
             colorField("Function key", t.keyFunction) { copy(keyFunction = it) }
@@ -333,7 +357,7 @@ private fun StudioPreview(spec: KeyboardThemeSpec, full: Boolean, modifier: Modi
     val keyH = if (full) 38.dp else 52.dp
     val sc = if (full) 0.8f else 1f
     fun Modifier.key(fill: Color, tint: Int = -1) = this.height(keyH).drawBehind { with(theme) { drawKey(fill, 0f, tint, sc) } }
-    Box(modifier.clip(RoundedCornerShape(14.dp)).background(theme.background).padding(8.dp)) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).themeBackground(theme).padding(8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {

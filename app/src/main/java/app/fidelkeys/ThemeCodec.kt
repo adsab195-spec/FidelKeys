@@ -24,6 +24,8 @@ object ThemeCodec {
         put("shape", t.shape.name); put("keyStyle", t.keyStyle.name); put("texture", t.texture.name)
         put("keyTop", hex(t.keyTop)); put("keyEdge", hex(t.keyEdge)); put("border", hex(t.border))
         put("shadow", t.shadow); put("glass", t.glass); put("radius", t.radius.toDouble())
+        put("bgImage", t.bgImage); put("bgBlur", t.bgBlur.toDouble()); put("bgOpacity", t.bgOpacity.toDouble())
+        put("bgZoom", t.bgZoom.toDouble()); put("bgPanX", t.bgPanX.toDouble()); put("bgPanY", t.bgPanY.toDouble())
         put("palette", JSONArray(t.palette.map { hex(it) }))
     }
 
@@ -46,6 +48,12 @@ object ThemeCodec {
             palette = pal, texture = o.enum("texture", KeyTexture.NONE),
             shadow = o.optBoolean("shadow"), glass = o.optBoolean("glass"),
             radius = o.optDouble("radius", 0.0).toFloat().coerceIn(0f, 30f),
+            bgImage = o.optString("bgImage", "").filter { it.isLetterOrDigit() || it in "._-" },
+            bgBlur = o.optDouble("bgBlur", 0.0).toFloat().coerceIn(0f, 25f),
+            bgOpacity = o.optDouble("bgOpacity", 1.0).toFloat().coerceIn(0f, 1f),
+            bgZoom = o.optDouble("bgZoom", 1.0).toFloat().coerceIn(1f, 3f),
+            bgPanX = o.optDouble("bgPanX", 0.0).toFloat().coerceIn(-1f, 1f),
+            bgPanY = o.optDouble("bgPanY", 0.0).toFloat().coerceIn(-1f, 1f),
         )
     }
 

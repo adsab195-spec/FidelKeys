@@ -59,6 +59,13 @@ data class KeyboardThemeSpec(
     val glass: Boolean = false,
     /** Corner radius in dp for ROUNDED / FLAT / BUBBLE shapes (0 = the shape's default). Used by Studio themes. */
     val radius: Float = 0f,
+    /** Optional photo background (file name in the app's private storage, "" = none). Crop = zoom + pan. */
+    val bgImage: String = "",
+    val bgBlur: Float = 0f,      // 0..25
+    val bgOpacity: Float = 1f,   // 0..1
+    val bgZoom: Float = 1f,      // 1..3
+    val bgPanX: Float = 0f,      // -1..1
+    val bgPanY: Float = 0f,      // -1..1
 )
 
 enum class ThemeFilter(val label: String) {
