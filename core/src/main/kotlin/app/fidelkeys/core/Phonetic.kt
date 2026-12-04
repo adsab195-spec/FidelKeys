@@ -68,15 +68,16 @@ object Phonetic {
             val lc = c.lowercaseChar()
             val lower = if (i + 1 < s.length) "" + lc + s[i + 1].lowercaseChar() else ""
             var key = if (lower in C) lower else lc.toString()
-            var base = C[key]
-            if (base == null) { i++; continue }
+            val b0 = C[key]
+            if (b0 == null) { i++; continue }
+            var base: Int = b0
             if (c.isUpperCase()) {
                 if (key == "ch") base = 0x1328 // Ch = ጨ (even at the start of a word)
                 else if (i > 0) base = when (key) { "t" -> 0x1320; "s" -> 0x1338; "p" -> 0x1330; "k" -> 0x12B8; "z" -> 0x12E0; else -> base }
             }
             i += key.length
             if (doubling && key.length == 1 && lc in DOUBLE && i < s.length && s[i].lowercaseChar() == lc) {
-                base = DOUBLE[lc]; i++ // tt -> ጠ
+                base = DOUBLE[lc] ?: base; i++ // tt -> ጠ
             }
             if (i < s.length && s[i] == '\'') { base = APOS[key] ?: base; i++ }
             if (i < s.length && isVowel(s[i])) {

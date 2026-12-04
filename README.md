@@ -68,3 +68,7 @@ python3 tools/build_dicts.py --ge-ez <path>/data-master --dicts <path>/dictionar
 Amharic matching tolerances (data-driven, see `Fidel.homophoneKey`): ሀ/ሐ/ኀ/ኸ, ሰ/ሠ, አ/ዐ, ጸ/ፀ and the labialized ቈ ኰ ጐ ኈ vs ቆ ኮ ጎ ኆ all fold together, so typing ኾነ (old orthography) finds ሆነ, and only one spelling per homophone group is shown in the suggestion bar (the one you typed wins).
 
 **Limits to know about:** the sources contain no chat/news text, so frequencies come from dictionary prose and skew formal; the seed lists and on-device learning correct this over time. The KBT text uses the older orthography (ኾነ); the build normalises the ኸ-series to ሀ-series so suggestions use modern spelling. Check the licence terms of the source dictionaries before publishing an APK that embeds word lists derived from them.
+
+
+## iOS
+See `ios/` (SwiftUI app + keyboard extension, XcodeGen) and the "Build iOS" GitHub workflow. Store submission steps for Google Play and the App Store are in `STORE_GUIDE.md`.

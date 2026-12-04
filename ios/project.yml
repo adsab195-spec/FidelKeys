@@ -1,0 +1,44 @@
+name: FidelKeys
+options:
+  bundleIdPrefix: app.fidelkeys
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  FidelKeys:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - target: FidelKeysKeyboard
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.fidelkeys.ios
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: FidelKeys
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        CODE_SIGN_ENTITLEMENTS: App/FidelKeys.entitlements
+  FidelKeysKeyboard:
+    type: app-extension
+    platform: iOS
+    sources: [Keyboard, Shared]
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: FidelKeys
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: true
+            PrefersRightToLeft: false
+            PrimaryLanguage: am
+            RequestsOpenAccess: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.fidelkeys.ios.keyboard
+        CODE_SIGN_ENTITLEMENTS: Keyboard/FidelKeysKeyboard.entitlements
