@@ -8,7 +8,9 @@ class PhoneticTest {
     private val predictor = Predictor().apply { loadWords(Lang.AM, listOf("ደህና 500", "ነኝ 900", "ሰላም 800")) }
 
     @Test fun transliterates() {
-        assertEquals("ሰላም", Phonetic.transliterate("selam"))
+        assertEquals("ሰላም", Phonetic.transliterate("sElam"))
+        assertEquals("ሀሁሂሃሄህሆ", Phonetic.transliterate("hAhuhihahehho"))
+        assertEquals("ከኳሟሷሯሿጯቿ", listOf("kE", "kua", "mua", "sua", "rua", "xua", "Chua", "chua").joinToString("") { Phonetic.transliterate(it) })
         assertEquals("ነኝ", Phonetic.transliterate("negn"))
     }
 
