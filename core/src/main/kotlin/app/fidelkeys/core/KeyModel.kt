@@ -123,13 +123,14 @@ object Layouts {
         listOf(fn("shift", "⇧", KeyAction.Shift, 1.5f)) + "zxcvbnm".map { en(it.toString(), null) } +
             fn("bksp", "⌫", KeyAction.Backspace, 1.5f),
         listOf(
-            // Widths line up with the rows above: ?12 under shift, ኣ/, under z x, space under c-n, . under m, enter under backspace.
-            fn("sym", "?12", KeyAction.ToLayer(Layer.SYMBOLS), 1.5f),
+            // Symmetric: 3.2 of weight on each side of the space bar, so its label sits exactly in the middle
+            // of the screen (above the system home button).
+            fn("sym", "?12", KeyAction.ToLayer(Layer.SYMBOLS), 1.2f),
             fn("lang", "ሀለ", KeyAction.ToggleLanguage, 1f),
             txt(","),
-            KeyDef(KeyAction.Space, "English", 4f, KeyKind.SPACE, id = "space"),
+            KeyDef(KeyAction.Space, "English", 3.6f, KeyKind.SPACE, id = "space"),
             txt("."),
-            fn("enter", "↵", KeyAction.Enter, 1.5f, KeyKind.ACCENT),
+            fn("enter", "↵", KeyAction.Enter, 2.2f, KeyKind.ACCENT),
         ),
     )
 
