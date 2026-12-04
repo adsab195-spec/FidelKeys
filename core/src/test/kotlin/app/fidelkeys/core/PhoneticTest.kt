@@ -14,6 +14,18 @@ class PhoneticTest {
         assertEquals("ነኝ", Phonetic.transliterate("nEgn"))
     }
 
+    @Test fun easySpecialLetters() {
+        // apostrophe after the consonant works anywhere, including the first letter
+        assertEquals("ጠጰኸዠ", listOf("t'E", "p'E", "k'E", "z'E").joinToString("") { Phonetic.transliterate(it) })
+        // capital T P K Z inside a word
+        assertEquals("አጠጰኸዠ", Phonetic.transliterate("aTEPEKEZE"))
+    }
+
+    @Test fun doubleLetterGivesSpecialTwin() {
+        assertEquals("ጠጰኸዠጨጸ", listOf("ttE", "ppE", "kkE", "zzE", "ccE", "ssE").joinToString("") { Phonetic.transliterate(it) })
+        assertEquals("ጣ", Phonetic.transliterate("tta"))
+    }
+
     @Test fun looseSpellingFindsDictionaryWord() {
         assertEquals("ደህና", Phonetic.candidates(predictor, "dehina").first())
         assertEquals("ነኝ", Phonetic.candidates(predictor, "negn").first())

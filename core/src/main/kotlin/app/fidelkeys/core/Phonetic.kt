@@ -24,8 +24,20 @@ object Phonetic {
         0x1200 to listOf(0x1210, 0x1280),   // ሀ ~ ሐ ~ ኀ  (the dictionary decides; ሀ is the default)
         0x1230 to listOf(0x1220, 0x1338),   // ሰ ~ ሠ, ጸ
         0x12A0 to listOf(0x12D0),           // አ ~ ዐ
+        0x12A8 to listOf(0x12B8), 0x12D8 to listOf(0x12E0), // ከ ~ ኸ, ዘ ~ ዠ
+        0x12B8 to listOf(0x12A8), 0x12E0 to listOf(0x12D8),
         0x1270 to listOf(0x1320), 0x1278 to listOf(0x1328), 0x1350 to listOf(0x1330),
         0x1320 to listOf(0x1270), 0x1328 to listOf(0x1278), 0x1330 to listOf(0x1350), 0x1338 to listOf(0x1230, 0x1340),
+    )
+
+    /** Apostrophe after a consonant picks its "special" twin: t' p' k' z' ch' s' h' = ጠ ጰ ኸ ዠ ጨ ጸ ሐ. */
+    private val APOS: Map<String, Int> = mapOf(
+        "t" to 0x1320, "p" to 0x1330, "k" to 0x12B8, "z" to 0x12E0, "ch" to 0x1328, "s" to 0x1338, "h" to 0x1210,
+    )
+
+    /** Double the letter for its strong twin: tt pp kk zz cc ss = ጠ ጰ ኸ ዠ ጨ ጸ (no apostrophe or Shift needed). */
+    private val DOUBLE: Map<Char, Int> = mapOf(
+        't' to 0x1320, 'p' to 0x1330, 'k' to 0x12B8, 'z' to 0x12E0, 'c' to 0x1328, 's' to 0x1338,
     )
 
     private fun isVowel(c: Char) = c.lowercaseChar() in "aeiou"
@@ -42,7 +54,7 @@ object Phonetic {
      * A capital first letter is just auto-capitalization, so it counts as lowercase (except "Ch").
      * [eAsFirst]: read a lowercase "e" as first order (dehina -> ደ…), the way most people actually type it.
      */
-    private fun tokenize(latin: String, eAsFirst: Boolean = false): List<Tok> {
+    private fun tokenize(latin: String, eAsFirst: Boolean = false, doubling: Boolean = true): List<Tok> {
         val s = latin.filter { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }
         val out = ArrayList<Tok>()
         var i = 0
@@ -60,9 +72,13 @@ object Phonetic {
             if (base == null) { i++; continue }
             if (c.isUpperCase()) {
                 if (key == "ch") base = 0x1328 // Ch = ጨ (even at the start of a word)
-                else if (i > 0) base = when (key) { "t" -> 0x1320; "s" -> 0x1338; "p" -> 0x1330; else -> base }
+                else if (i > 0) base = when (key) { "t" -> 0x1320; "s" -> 0x1338; "p" -> 0x1330; "k" -> 0x12B8; "z" -> 0x12E0; else -> base }
             }
             i += key.length
+            if (doubling && key.length == 1 && lc in DOUBLE && i < s.length && s[i].lowercaseChar() == lc) {
+                base = DOUBLE[lc]; i++ // tt -> ጠ
+            }
+            if (i < s.length && s[i] == '\'') { base = APOS[key] ?: base; i++ }
             if (i < s.length && isVowel(s[i])) {
                 val (o, n) = vowel(s, i, initial = false, eAsFirst, prevH = key == "h")
                 out += Tok(base, o); i += n
@@ -107,7 +123,8 @@ object Phonetic {
         return render(t)
     }
 
-    fun isLatinWord(w: String) = w.isNotEmpty() && w.all { it in 'a'..'z' || it in 'A'..'Z' }
+    fun isLatinWord(w: String) =
+        w.any { it in 'a'..'z' || it in 'A'..'Z' } && w.all { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }
 
     /**
      * Ranked Amharic candidates for a typed Latin [word]. Dictionary words first (frequency + bigram context via
@@ -121,14 +138,17 @@ object Phonetic {
         val loose = render(te)
         val out = LinkedHashSet<String>()
         // the spelling rules first, then "e as first order", then one-consonant ejective swaps
-        val variants = (listOf(primary, loose) + t.indices.flatMap { i -> ALTS[t[i].base].orEmpty().map { render(t, i, it) } }).distinct()
+        // a doubled letter may also be a genuine double consonant, so those readings come after the special letters
+        val plain = render(tokenize(word, doubling = false))
+        val plainLoose = render(tokenize(word, eAsFirst = true, doubling = false))
+        val variants = (listOf(primary, loose, plain, plainLoose) + t.indices.flatMap { i -> ALTS[t[i].base].orEmpty().map { render(t, i, it) } }).distinct()
         for (v in variants) {
             for (w in predictor.suggest(Lang.AM, v, prev, limit)) out += w
             if (out.size >= limit) break
         }
         // An exact dictionary hit always wins over looser matches (rule spelling first).
         val list = out.toMutableList()
-        val exact = listOf(primary, loose).firstOrNull { predictor.isKnown(Lang.AM, it) }
+        val exact = listOf(primary, loose, plain, plainLoose).firstOrNull { predictor.isKnown(Lang.AM, it) }
         if (exact != null) { list.remove(exact); list.add(0, exact) }
         else if (list.isEmpty()) list += primary
         return list.take(limit)

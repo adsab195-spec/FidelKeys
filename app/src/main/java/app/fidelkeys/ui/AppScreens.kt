@@ -182,7 +182,7 @@ private fun SettingsScreen() {
 
         ToggleRow("Phonetic Latin → Amharic (type \"dehina\" to get ደህና; English layer)", s.phonetic) { v -> SettingsStore.update { copy(phonetic = v) } }
         Text(
-            "Rules: hA hu hi ha he h ho = ሀ ሁ ሂ ሃ ሄ ህ ሆ (ሀ/ሐ/ኀ picked by the dictionary; other letters use E for the first order, e.g. kE = ከ) · kua mua sua rua xua chua Chua = ኳ ሟ ሷ ሯ ሿ ቿ ጯ. Tap the first suggestion to keep your Latin text, or press backspace right after a conversion to undo it.",
+            "Rules: hA hu hi ha he h ho = ሀ ሁ ሂ ሃ ሄ ህ ሆ (ሀ/ሐ/ኀ picked by the dictionary; other letters use E for the first order, e.g. kE = ከ) · double the letter: tt pp kk zz cc ss = ጠ ጰ ኸ ዠ ጨ ጸ (t' / capital T also work) · kua mua sua rua xua chua Chua = ኳ ሟ ሷ ሯ ሿ ቿ ጯ. Tap the first suggestion to keep your Latin text, or press backspace right after a conversion to undo it.",
             style = MaterialTheme.typography.bodySmall,
         )
         ToggleRow("Autocorrect (English)", s.autocorrect) { v -> SettingsStore.update { copy(autocorrect = v) } }
