@@ -22,7 +22,9 @@ object Fidel {
         if (!isRegularBase(base)) return listOf(base)
         // For ቀ ከ ገ ኀ the 8th grid cell (ቇ ኯ ጏ ኏) is a rarely used form; show the labialized "a" instead (ቋ ኳ ጓ ኋ).
         val lab = LABIOVELARS[base]
+        // Skip unassigned cells (e.g. U+12BF after ኸ): they would show as an empty box.
         return List(8) { i -> if (i == 7 && lab != null) lab[2] else (base.code + i).toChar() }
+            .filter { Character.isDefined(it) && it.code != 0x12BF }
     }
 
     /** Labiovelar series (qʷ, kʷ, gʷ, ḥʷ) live outside the regular 8-grid: ä i a e ə. */

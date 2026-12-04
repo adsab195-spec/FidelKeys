@@ -102,11 +102,12 @@ object Layouts {
             0x1338 to 0x1340, 0x1348 to null, 0x1350 to null).map { syl(it.first, it.second) } +
             fn("bksp", "⌫", KeyAction.Backspace, 1.6f),
         listOf(
-            fn("sym", "?12", KeyAction.ToLayer(Layer.SYMBOLS), 1.3f),
-            fn("lang", "EN", KeyAction.ToggleLanguage, 1.1f),
-            txt("፣"),
-            KeyDef(KeyAction.Space, "አማርኛ", 4f, KeyKind.SPACE, id = "space"),
-            txt("።"),
+            fn("sym", "?12", KeyAction.ToLayer(Layer.SYMBOLS), 1.2f),
+            fn("lang", "EN", KeyAction.ToggleLanguage, 1.0f),
+            // homophone letters are real keys too, so nobody has to long-press for them
+            syl(0x1340), txt("፣"),
+            KeyDef(KeyAction.Space, "አማርኛ", 2.4f, KeyKind.SPACE, id = "space"),
+            txt("።"), syl(0x12D0), syl(0x1280),
             enter,
         ),
     )

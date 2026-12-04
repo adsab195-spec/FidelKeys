@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -34,7 +35,12 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
     val text = Color(spec.text)
     val hint = Color(spec.hint)
     val accent = Color(spec.accent)
-    val accentText = Color(spec.accentText)
+    /** Text on an accent fill: the theme's accentText, unless it is too close to the accent to be read. */
+    val accentText: Color = Color(spec.accentText).let { t ->
+        val a = Color(spec.accent)
+        fun ratio(x: Color, y: Color): Float { val l1 = maxOf(x.luminance(), y.luminance()); val l2 = minOf(x.luminance(), y.luminance()); return (l1 + 0.05f) / (l2 + 0.05f) }
+        if (ratio(t, a) >= 3f) t else if (a.luminance() > 0.4f) Color(0xFF111111) else Color.White
+    }
 
     /** Text / hint on letter keys and on function keys can differ from the text on the bar (e.g. pastel rainbow keys). */
     val keyText = if (spec.keyText != 0L) Color(spec.keyText) else text
