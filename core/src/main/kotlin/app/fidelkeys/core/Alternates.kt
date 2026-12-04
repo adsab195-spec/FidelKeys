@@ -22,7 +22,7 @@ object Alternates {
     private val DOMAINS = words(".com .org .net .edu .gov .io")
 
     private val PUNCT: Map<String, List<String>> = mapOf(
-        "," to "; : ' \" ፣ ፤", "." to "… ።", "፣" to "፤ ፥ ፦ ፧ ፨ ፡", "።" to "፡ ፠ ! ? …",
+        "," to "; : ' \" ፣ ፤", "." to "… ።", "፣" to "፤ ፥ ፦ ፧ ፨ ፡", "።" to "፣ ፤ ፡ ! ? …",
         "?" to "¿ ፧ ‽", "!" to "¡ ‼", "-" to "– — • _", "_" to "-", "'" to "‘ ’ ‚ ′", "\"" to "“ ” „ « »",
         "$" to "€ £ ¥ ¢ ₿", "=" to "≠ ≈ ≤ ≥", "+" to "± × ÷", "/" to "\\ | ÷", "(" to "[ { <", ")" to "] } >",
         "@" to "© ® ™", "&" to "§ ¶", "#" to "№ %", ":" to "; ፦", ";" to ": ፤", "*" to "† ‡ ★",

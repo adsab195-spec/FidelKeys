@@ -46,12 +46,8 @@ class ThemeAndLayoutTest {
         assertEquals("1234567890", Layouts.numberRow.joinToString("") { it.label })
     }
 
-    @Test fun fidelKeysWithHiddenFormsShowACornerHint() {
-        val keys = Layouts.amharic.flatten()
-        fun hint(cp: Int) = keys.first { it.id == "s$cp" }.hint
-        assertEquals("\u1280", hint(0x1200)) // ሀ -> ኀ
-        assertEquals("\u1248", hint(0x1240)) // ቀ -> ቈ
-        assertEquals("\u12B0", hint(0x12A8)) // ከ -> ኰ
+    @Test fun fidelKeysHaveNoCornerHints() {
+        assertTrue(Layouts.amharic.flatten().all { it.hint == null })
     }
 
     @Test fun newDefaults() {

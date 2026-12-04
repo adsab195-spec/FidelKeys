@@ -67,7 +67,7 @@ object Layouts {
         id = "s$cp",
         longPressAction = alt?.let { KeyAction.Syllable(it.toChar()) },
         // Corner hint = what a long press offers first: the homophone, else the labialized form (ቀ -> ቈ, ከ -> ኰ).
-        hint = alt?.toChar()?.toString() ?: Fidel.labiovelarForms(cp.toChar()).firstOrNull()?.toString(),
+        // No corner hint: the extra forms stay available on long press, keeping the keys clean.
     )
 
     private fun txt(s: String, weight: Float = 1f, kind: KeyKind = KeyKind.LETTER, id: String = "t$s") =
@@ -98,16 +98,18 @@ object Layouts {
             0x1230 to null, 0x1238 to null, 0x1240 to null, 0x1260 to null, 0x1268 to null).map { syl(it.first, it.second) },
         listOf(0x1270 to null, 0x1278 to null, 0x12E8 to null, 0x1290 to null, 0x1298 to null, 0x12A0 to 0x12D0,
             0x12A8 to null, 0x12B8 to null, 0x12C8 to null, 0x12D8 to null, 0x12E0 to null).map { syl(it.first, it.second) },
+        // One function-styled punctuation key: tap = ።, long press = ፣ ፤ ፡ ...
+        listOf(fn("punct", "።", KeyAction.Text("።"), 1.2f)) +
         listOf(0x12F0 to 0x12F8, 0x1300 to null, 0x1308 to 0x1318, 0x1320 to null, 0x1328 to null, 0x1330 to null,
             0x1338 to 0x1340, 0x1348 to null, 0x1350 to null).map { syl(it.first, it.second) } +
-            fn("bksp", "⌫", KeyAction.Backspace, 1.6f),
+            fn("bksp", "⌫", KeyAction.Backspace, 1.3f),
         listOf(
             fn("sym", "?12", KeyAction.ToLayer(Layer.SYMBOLS), 1.2f),
             fn("lang", "EN", KeyAction.ToggleLanguage, 1.0f),
             // homophone letters are real keys too, so nobody has to long-press for them
-            syl(0x1340), txt("፣"),
-            KeyDef(KeyAction.Space, "አማርኛ", 2.4f, KeyKind.SPACE, id = "space"),
-            txt("።"), syl(0x12D0), syl(0x1280),
+            syl(0x1340),
+            KeyDef(KeyAction.Space, "አማርኛ", 4.4f, KeyKind.SPACE, id = "space"),
+            syl(0x12D0), syl(0x1280),
             enter,
         ),
     )
