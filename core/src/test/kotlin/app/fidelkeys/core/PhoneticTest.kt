@@ -11,7 +11,7 @@ class PhoneticTest {
         assertEquals("ሰላም", Phonetic.transliterate("sElam"))
         assertEquals("ሀሁሂሃሄህሆ", Phonetic.transliterate("hAhuhihahehho"))
         assertEquals("ከኳሟሷሯሿጯቿ", listOf("kE", "kua", "mua", "sua", "rua", "xua", "Chua", "chua").joinToString("") { Phonetic.transliterate(it) })
-        assertEquals("ነኝ", Phonetic.transliterate("negn"))
+        assertEquals("ነኝ", Phonetic.transliterate("nEgn"))
     }
 
     @Test fun looseSpellingFindsDictionaryWord() {
