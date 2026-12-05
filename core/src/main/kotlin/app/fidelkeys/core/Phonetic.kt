@@ -127,31 +127,57 @@ object Phonetic {
     fun isLatinWord(w: String) =
         w.any { it in 'a'..'z' || it in 'A'..'Z' } && w.all { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }
 
+    // ---- closeness scoring: how far is a dictionary word from what the person actually typed? ----
+    private fun groupOf(b: Int): Set<Int> = setOf(b) + (ALTS[b] ?: emptyList()) + ALTS.filter { b in it.value }.keys
+
+    /** Cost of one letter: same letter 0, same family but other twin 1, same consonant other vowel 2, both 3, different 6. */
+    private fun letterCost(a: Char, b: Char): Double {
+        if (a == b) return 0.0
+        val ca = a.code; val cb = b.code
+        if (ca !in 0x1200..0x137F || cb !in 0x1200..0x137F) return 6.0
+        val ba = ca - (ca - 0x1200) % 8; val bb = cb - (cb - 0x1200) % 8
+        val oa = ca - ba; val ob = cb - bb
+        return when {
+            ba == bb -> 2.0
+            bb in groupOf(ba) -> if (oa == ob) 1.0 else 3.0
+            else -> 6.0
+        }
+    }
+
+    private fun cost(w: String, ref: String): Double {
+        var c = 0.0
+        for (i in ref.indices) c += if (i < w.length) letterCost(w[i], ref[i]) else 6.0
+        return c + 0.3 * maxOf(0, w.length - ref.length)
+    }
+
+    /** What the person's own spelling (the rules, literally) is worth next to a dictionary word. */
+    private const val LITERAL_COST = 3.0
+
     /**
-     * Ranked Amharic candidates for a typed Latin [word]. Dictionary words first (frequency + bigram context via
-     * [Predictor]), then the plain transliteration as a last resort so something is always offered.
+     * Ranked Amharic candidates for a typed Latin [word]. Dictionary words are gathered with several spellings, then ranked by how
+     * closely they match what was typed (vowels count!), then by the dictionary's own order (frequency + bigram context).
+     * A word that is far from the typed spelling loses to the literal transliteration, so `Qattera` gives ቃጤራ, not ቁጥር,
+     * while loose spellings like `dehina` still find ደህና.
      */
     fun candidates(predictor: Predictor, word: String, prev: String = "", limit: Int = 6): List<String> {
         val t = tokenize(word)
         if (t.isEmpty()) return emptyList()
         val primary = render(t)
-        val te = tokenize(word, eAsFirst = true)
-        val loose = render(te)
-        val out = LinkedHashSet<String>()
-        // the spelling rules first, then "e as first order", then one-consonant ejective swaps
+        val loose = render(tokenize(word, eAsFirst = true))
         // a doubled letter may also be a genuine double consonant, so those readings come after the special letters
         val plain = render(tokenize(word, doubling = false))
         val plainLoose = render(tokenize(word, eAsFirst = true, doubling = false))
-        val variants = (listOf(primary, loose, plain, plainLoose) + t.indices.flatMap { i -> ALTS[t[i].base].orEmpty().map { render(t, i, it) } }).distinct()
+        val variants = (listOf(primary, loose, plain, plainLoose) +
+            t.indices.flatMap { i -> ALTS[t[i].base].orEmpty().map { render(t, i, it) } }).distinct()
+        val pool = LinkedHashSet<String>()
         for (v in variants) {
-            for (w in predictor.suggest(Lang.AM, v, prev, limit)) out += w
-            if (out.size >= limit) break
+            for (w in predictor.suggest(Lang.AM, v, prev, 8)) pool += w
+            if (pool.size >= 60) break
         }
-        // An exact dictionary hit always wins over looser matches (rule spelling first).
-        val list = out.toMutableList()
-        val exact = listOf(primary, loose, plain, plainLoose).firstOrNull { predictor.isKnown(Lang.AM, it) }
-        if (exact != null) { list.remove(exact); list.add(0, exact) }
-        else if (list.isEmpty()) list += primary
-        return list.take(limit)
+        fun score(w: String) = minOf(cost(w, primary), cost(w, loose) + 0.5, cost(w, plain) + 1.0, cost(w, plainLoose) + 1.5)
+        val ranked = pool.toMutableList()
+        if (primary !in pool) ranked += primary
+        val scored = ranked.map { it to (if (it == primary && it !in pool) LITERAL_COST else score(it)) }
+        return scored.sortedBy { it.second }.map { it.first }.take(limit) // stable: ties keep dictionary order
     }
 }

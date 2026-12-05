@@ -26,6 +26,13 @@ class PhoneticTest {
         assertEquals("ጣ", Phonetic.transliterate("tta"))
     }
 
+    @Test fun closeWordsBeatLooseOnesAndLiteralBeatsFarOnes() {
+        val pr = Predictor().apply { loadWords(Lang.AM, listOf("ቁጥር 900", "ጠፋች 800", "ጣፋጭ 300", "ደህና 500")) }
+        assertEquals("ጣፋጭ", Phonetic.candidates(pr, "Ttafach").first())   // not ጠፋች
+        assertEquals("ቃጤራ", Phonetic.candidates(pr, "Qattera").first())   // not ቁጥር
+        assertEquals("ደህና", Phonetic.candidates(pr, "dehina").first())
+    }
+
     @Test fun looseSpellingFindsDictionaryWord() {
         assertEquals("ደህና", Phonetic.candidates(predictor, "dehina").first())
         assertEquals("ነኝ", Phonetic.candidates(predictor, "negn").first())

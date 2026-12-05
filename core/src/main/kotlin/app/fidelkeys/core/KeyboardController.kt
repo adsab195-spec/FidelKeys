@@ -206,7 +206,9 @@ class KeyboardController(
         val lang = state.language
         if (phonetic(word)) {
             val fix = Phonetic.candidates(predictor, word, prev, 1).firstOrNull()
-            if (fix != null) {
+            // A real English word with no matching Amharic word stays English (Ethiopia, Telegram ...).
+            val keepEnglish = fix != null && !predictor.isKnown(Lang.AM, fix) && predictor.isKnown(Lang.EN, word.lowercase())
+            if (fix != null && !keepEnglish) {
                 sink.deleteBefore(word.length)
                 sink.commit(fix)
                 undo = Undo(word, fix, sep) // backspace right after brings the Latin text back
