@@ -34,6 +34,4 @@ data class KeyboardSettings(
     val toolbar: Boolean = true,
     /** Index into TextStyles: styled Unicode letters on the English layer (0 = normal). */
     val englishStyle: Int = 0,
-    /** Font used when Amharic text is sent as an image. */
-    val imageFont: Int = -1, // -1 = normal (no font)
 )

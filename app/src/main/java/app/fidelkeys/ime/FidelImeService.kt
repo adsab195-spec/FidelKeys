@@ -245,40 +245,13 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     // English style and Amharic font go back to Normal after 60 s without typing or changing it.
     private val styleHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private fun fontsActive() = SettingsStore.settings.let { it.englishStyle != 0 || it.imageFont >= 0 }
-    private val styleReset = Runnable { if (fontsActive()) SettingsStore.update { copy(englishStyle = 0, imageFont = -1) } }
+    private fun fontsActive() = SettingsStore.settings.englishStyle != 0
+    private val styleReset = Runnable { if (fontsActive()) SettingsStore.update { copy(englishStyle = 0) } }
     private fun bumpStyleTimer() {
         styleHandler.removeCallbacks(styleReset)
         if (fontsActive()) styleHandler.postDelayed(styleReset, 60_000L)
     }
 
-
-    /** Draws the field's text in the chosen Amharic font and sends it as a PNG (works in apps that accept images from keyboards). */
-    private fun sendTextImage() {
-        val ic = currentInputConnection ?: return
-        val info = currentInputEditorInfo ?: return
-        fun say(m: String) = android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show()
-        val before = ic.getTextBeforeCursor(2000, 0)?.toString().orEmpty()
-        val after = ic.getTextAfterCursor(2000, 0)?.toString().orEmpty()
-        val text = (before + after).trim()
-        if (text.isEmpty()) { say("Type your text first, then tap Send text as image"); return }
-        val ok = androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(info)
-            .any { android.content.ClipDescription.compareMimeTypes("image/png", it) }
-        if (!ok) { say("This app does not accept images from keyboards"); return }
-        val font = ImageFonts.all.getOrElse(SettingsStore.settings.imageFont) { ImageFonts.all[0] }
-        val t = lastTheme
-        val bg = t?.spec?.background?.first()?.toInt() ?: 0xFF202020.toInt()
-        val fg = t?.text?.toArgb() ?: 0xFFFFFFFF.toInt()
-        val file = TextImage.save(this, TextImage.render(this, text.take(600), font.asset, bg, fg))
-        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        val content = androidx.core.view.inputmethod.InputContentInfoCompat(
-            uri, android.content.ClipDescription("Amharic text", arrayOf("image/png")), null,
-        )
-        val flags = if (android.os.Build.VERSION.SDK_INT >= 25) androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION else 0
-        if (androidx.core.view.inputmethod.InputConnectionCompat.commitContent(ic, info, content, flags, null)) {
-            ic.deleteSurroundingText(before.length, after.length) // the text is now in the image
-        } else say("The app refused the image")
-    }
 
     private var fieldPassword = false
     private var fieldCodeLike = false
@@ -353,7 +326,6 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             onClearClips = { clipboard.clear() },
             onPaste = { doPaste() },
             onDismissPaste = { paste = null },
-            onSendImage = { sendTextImage() },
         )
     }
 

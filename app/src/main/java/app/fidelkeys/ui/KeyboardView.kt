@@ -105,13 +105,13 @@ class KeyboardCallbacks(
     val onClearClips: () -> Unit,
     val onPaste: () -> Unit,
     val onDismissPaste: () -> Unit,
-    val onSendImage: () -> Unit,
 )
 
 /** A freshly copied item (text or screenshot) offered as a one-tap "Paste" chip. */
 class PasteOffer(val id: Long, val text: String?, val thumb: ImageBitmap?, val isImage: Boolean)
 
 internal val LocalKeyFont = androidx.compose.runtime.compositionLocalOf<FontFamily?> { null }
+internal val LocalEnglishStyle = androidx.compose.runtime.compositionLocalOf { 0 }
 internal val BAR_H = 46.dp
 internal const val BASE_KEY_DP = 49f
 
@@ -137,11 +137,9 @@ fun KeyboardRoot(
     popups.previewEnabled = settings.keyPopups
     popups.cellWpx = with(LocalDensity.current) { CELL_W.toPx() }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val keyFont = remember(settings.imageFont) {
-        app.fidelkeys.ime.ImageFonts.all.getOrNull(settings.imageFont)
-            ?.let { f -> runCatching { FontFamily(android.graphics.Typeface.createFromAsset(ctx.assets, f.asset)) }.getOrNull() }
-    }
-    CompositionLocalProvider(LocalKeyPopups provides popups, LocalKeyFont provides keyFont) {
+    // Geez Futura is the Amharic font of the whole keyboard (falls back to the built-in font if the asset is missing)
+    val keyFont = remember { runCatching { FontFamily(android.graphics.Typeface.createFromAsset(ctx.assets, app.fidelkeys.ime.ImageFonts.DEFAULT)) }.getOrNull() }
+    CompositionLocalProvider(LocalKeyPopups provides popups, LocalKeyFont provides keyFont, LocalEnglishStyle provides settings.englishStyle) {
         Box(
             Modifier.fillMaxWidth().themeBackground(theme)
                 .onSizeChanged { popups.rootWidthPx = it.width.toFloat() },
@@ -562,8 +560,11 @@ internal fun Label(
 ) {
     val over = LocalKeyFont.current // an Amharic font picked in the "F" panel replaces the key font
     val family = remember(text, over) { if (hasEthiopic(text)) (over ?: EthiopicFont) else null }
+    // With an English style on (𝗕𝗼𝗹𝗱 ...) the letter keys show that style too
+    val st = LocalEnglishStyle.current
+    val shown = if (st != 0 && text.length == 1 && (text[0] in 'a'..'z' || text[0] in 'A'..'Z')) app.fidelkeys.core.TextStyles.apply(st, text) else text
     BasicText(
-        text,
+        shown,
         modifier,
         style = TextStyle(color = color, fontSize = size, fontWeight = weight, textAlign = TextAlign.Center, fontFamily = family),
         maxLines = maxLines,
