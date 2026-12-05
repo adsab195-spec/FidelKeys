@@ -29,6 +29,8 @@ class KeyboardController(
     var phoneticEnabled = false
     /** Auto-space after suggestions, double-space period, tidy space before punctuation. */
     var smartPunctuation = true
+    /** TextStyles index applied to letters typed on the English layer (0 = off). */
+    var englishStyle = 0
 
     var state = KeyboardState()
         private set
@@ -153,6 +155,7 @@ class KeyboardController(
         var t = raw
         if (state.ethiopicDigits && raw.length == 1 && raw[0] in '1'..'9') t = EthiopicNumerals.digit(raw[0] - '0').toString()
         if (state.layer == Layer.ENGLISH && state.shift != ShiftState.OFF && t.length == 1 && t[0].isLetter()) t = t.uppercase()
+        if (state.layer == Layer.ENGLISH && englishStyle != 0) t = TextStyles.apply(englishStyle, t)
         if (smartPunctuation && t.length == 1 && t[0] in ",.;:!?።፣፤፧" && sink.textBefore(2).let { it.length == 2 && it[1] == ' ' && it[0].isLetterOrDigit() })
             sink.deleteBefore(1)
         if (isSeparator(t)) finishWord(t)

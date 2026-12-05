@@ -99,7 +99,7 @@ private fun RowScope.Tile(t: Toggle, on: Boolean, theme: ResolvedTheme, onTap: (
 }
 
 @Composable
-private fun RoundBtn(glyph: Glyph, theme: ResolvedTheme, onTap: () -> Unit) {
+internal fun RoundBtn(glyph: Glyph, theme: ResolvedTheme, onTap: () -> Unit) {
     Box(
         Modifier.size(38.dp).clip(CircleShape).background(theme.key).clickable { onTap() },
         contentAlignment = Alignment.Center,

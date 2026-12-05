@@ -105,11 +105,13 @@ class KeyboardCallbacks(
     val onClearClips: () -> Unit,
     val onPaste: () -> Unit,
     val onDismissPaste: () -> Unit,
+    val onSendImage: () -> Unit,
 )
 
 /** A freshly copied item (text or screenshot) offered as a one-tap "Paste" chip. */
 class PasteOffer(val id: Long, val text: String?, val thumb: ImageBitmap?, val isImage: Boolean)
 
+internal val LocalKeyFont = androidx.compose.runtime.compositionLocalOf<FontFamily?> { null }
 internal val BAR_H = 46.dp
 internal const val BASE_KEY_DP = 49f
 
@@ -125,14 +127,21 @@ fun KeyboardRoot(
 ) {
     val keyH = (BASE_KEY_DP * settings.keyHeightScale).dp
     var quickOpen by remember { mutableStateOf(false) }
+    var fontsOpen by remember { mutableStateOf(false) }
     val body: @Composable (Modifier) -> Unit = { m ->
         if (quickOpen) QuickSettingsPanel(m, settings, theme, keyH, cb) { quickOpen = false }
-        else KeyboardBody(m, state, settings, theme, keyH, clips, recents, paste, cb) { quickOpen = true }
+        else if (fontsOpen) FontPanel(m, settings, theme, keyH, cb) { fontsOpen = false }
+        else KeyboardBody(m, state, settings, theme, keyH, clips, recents, paste, cb, { quickOpen = true }) { fontsOpen = true }
     }
     val popups = remember { PopupController() }
     popups.previewEnabled = settings.keyPopups
     popups.cellWpx = with(LocalDensity.current) { CELL_W.toPx() }
-    CompositionLocalProvider(LocalKeyPopups provides popups) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val keyFont = remember(settings.imageFont) {
+        app.fidelkeys.ime.ImageFonts.all.getOrNull(settings.imageFont)
+            ?.let { f -> runCatching { FontFamily(android.graphics.Typeface.createFromAsset(ctx.assets, f.asset)) }.getOrNull() }
+    }
+    CompositionLocalProvider(LocalKeyPopups provides popups, LocalKeyFont provides keyFont) {
         Box(
             Modifier.fillMaxWidth().themeBackground(theme)
                 .onSizeChanged { popups.rootWidthPx = it.width.toFloat() },
@@ -182,13 +191,14 @@ private fun KeyboardBody(
     paste: PasteOffer?,
     cb: KeyboardCallbacks,
     onQuickSettings: () -> Unit,
+    onFonts: () -> Unit,
 ) {
     Column(modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp)) {
         when (state.layer) {
             Layer.AMHARIC, Layer.ENGLISH -> {
                 if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, cb)
                 else if (paste != null) PasteBar(paste, theme, cb)
-                else Toolbar(theme, settings.toolbar, onQuickSettings, cb)
+                else Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
                 if (settings.numberRow && state.layer == Layer.ENGLISH) NumberRow(state, theme, keyH, cb, settings.spaceMode)
                 val rows = if (state.layer == Layer.AMHARIC) Layouts.amharic else Layouts.english
@@ -214,16 +224,27 @@ private fun KeyboardBody(
 // ---------------------------------------------------------------- top bars
 
 @Composable
-private fun Toolbar(theme: ResolvedTheme, full: Boolean, onQuickSettings: () -> Unit, cb: KeyboardCallbacks) {
+private fun Toolbar(theme: ResolvedTheme, full: Boolean, onQuickSettings: () -> Unit, onFonts: () -> Unit, cb: KeyboardCallbacks) {
     Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
         ToolbarButton(Glyph.SETTINGS, theme) { onQuickSettings() }
         if (!full) return@Row
         ToolbarButton(Glyph.CLIPBOARD, theme) { cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
         ToolbarButton(Glyph.EMOJI, theme) { cb.onKey(KeyAction.ToLayer(Layer.EMOJI)) }
+        ToolbarTextButton("F", theme, onFonts) // fonts: English styles / Amharic as image
     }
 }
 
 private fun ResolvedTheme.chip() = key.copy(alpha = key.alpha * 0.55f)
+
+@Composable
+private fun RowScope.ToolbarTextButton(text: String, theme: ResolvedTheme, onTap: () -> Unit) {
+    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(38.dp).clip(CircleShape).background(theme.chip()).clickable { onTap() },
+            contentAlignment = Alignment.Center,
+        ) { Label(text, theme.text, 19.sp, weight = FontWeight.Bold) }
+    }
+}
 
 @Composable
 private fun RowScope.ToolbarButton(glyph: Glyph, theme: ResolvedTheme, onTap: () -> Unit) {
@@ -539,7 +560,8 @@ internal fun Label(
     text: String, color: Color, size: TextUnit, modifier: Modifier = Modifier, maxLines: Int = 1,
     weight: FontWeight = FontWeight.Normal, overflow: TextOverflow = TextOverflow.Clip,
 ) {
-    val family = remember(text) { if (hasEthiopic(text)) EthiopicFont else null }
+    val over = LocalKeyFont.current // an Amharic font picked in the "F" panel replaces the key font
+    val family = remember(text, over) { if (hasEthiopic(text)) (over ?: EthiopicFont) else null }
     BasicText(
         text,
         modifier,

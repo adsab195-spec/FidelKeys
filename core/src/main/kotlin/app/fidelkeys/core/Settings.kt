@@ -32,4 +32,8 @@ data class KeyboardSettings(
     val keySound: Boolean = false,
     /** Top bar with clipboard / emoji buttons (the settings button always stays). */
     val toolbar: Boolean = true,
+    /** Index into TextStyles: styled Unicode letters on the English layer (0 = normal). */
+    val englishStyle: Int = 0,
+    /** Font used when Amharic text is sent as an image. */
+    val imageFont: Int = -1, // -1 = normal (no font)
 )

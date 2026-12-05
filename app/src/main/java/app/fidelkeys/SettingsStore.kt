@@ -68,6 +68,8 @@ object SettingsStore {
         keyPopups = prefs.getBoolean("keyPopups", true),
         keySound = prefs.getBoolean("keySound", false),
         toolbar = prefs.getBoolean("toolbar", true),
+        englishStyle = prefs.getInt("englishStyle", 0),
+        imageFont = prefs.getInt("imageFont", -1),
     )
 
     /** Bumped when every theme was moved into the default folder; older installs get the full catalog once. */
@@ -103,6 +105,8 @@ object SettingsStore {
             .putBoolean("keyPopups", s.keyPopups)
             .putBoolean("keySound", s.keySound)
             .putBoolean("toolbar", s.toolbar)
+            .putInt("englishStyle", s.englishStyle)
+            .putInt("imageFont", s.imageFont)
             .apply()
     }
 }
