@@ -126,8 +126,9 @@ fun KeyboardRoot(
     cb: KeyboardCallbacks,
 ) {
     val keyH = (BASE_KEY_DP * settings.keyHeightScale).dp
-    var quickOpen by remember { mutableStateOf(false) }
-    var fontsOpen by remember { mutableStateOf(false) }
+    val panelToken = PanelState.token
+    var quickOpen by remember(panelToken) { mutableStateOf(false) }
+    var fontsOpen by remember(panelToken) { mutableStateOf(false) }
     val body: @Composable (Modifier) -> Unit = { m ->
         if (quickOpen) QuickSettingsPanel(m, settings, theme, keyH, cb) { quickOpen = false }
         else if (fontsOpen) FontPanel(m, settings, theme, keyH, cb) { fontsOpen = false }

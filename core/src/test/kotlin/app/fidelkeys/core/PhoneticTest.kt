@@ -33,6 +33,11 @@ class PhoneticTest {
         assertEquals("ደህና", Phonetic.candidates(pr, "dehina").first())
     }
 
+    @Test fun englishSpellingOfEthiopia() {
+        val pr = Predictor().apply { loadWords(Lang.AM, listOf("ኢትዮጵያ 900", "እትዮጵያዊ 100")) }
+        assertEquals("ኢትዮጵያ", Phonetic.candidates(pr, "Ethiopia").first())
+    }
+
     @Test fun looseSpellingFindsDictionaryWord() {
         assertEquals("ደህና", Phonetic.candidates(predictor, "dehina").first())
         assertEquals("ነኝ", Phonetic.candidates(predictor, "negn").first())

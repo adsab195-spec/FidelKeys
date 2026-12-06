@@ -66,6 +66,9 @@ data class KeyboardThemeSpec(
     val bgZoom: Float = 1f,      // 1..3
     val bgPanX: Float = 0f,      // -1..1
     val bgPanY: Float = 0f,      // -1..1
+    /** Pattern over the background: 0 none, 1 dots, 2 grid, 3 lines, 4 cross, 5 noise. */
+    val bgTexture: Int = 0,
+    val bgTextureAlpha: Float = 0.12f,
 )
 
 enum class ThemeFilter(val label: String) {

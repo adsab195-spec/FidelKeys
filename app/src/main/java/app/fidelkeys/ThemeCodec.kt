@@ -26,6 +26,7 @@ object ThemeCodec {
         put("shadow", t.shadow); put("glass", t.glass); put("radius", t.radius.toDouble())
         put("bgImage", t.bgImage); put("bgBlur", t.bgBlur.toDouble()); put("bgOpacity", t.bgOpacity.toDouble())
         put("bgZoom", t.bgZoom.toDouble()); put("bgPanX", t.bgPanX.toDouble()); put("bgPanY", t.bgPanY.toDouble())
+        put("bgTexture", t.bgTexture); put("bgTextureAlpha", t.bgTextureAlpha.toDouble())
         put("palette", JSONArray(t.palette.map { hex(it) }))
     }
 
@@ -54,6 +55,8 @@ object ThemeCodec {
             bgZoom = o.optDouble("bgZoom", 1.0).toFloat().coerceIn(1f, 3f),
             bgPanX = o.optDouble("bgPanX", 0.0).toFloat().coerceIn(-1f, 1f),
             bgPanY = o.optDouble("bgPanY", 0.0).toFloat().coerceIn(-1f, 1f),
+            bgTexture = o.optInt("bgTexture", 0).coerceIn(0, 5),
+            bgTextureAlpha = o.optDouble("bgTextureAlpha", 0.12).toFloat().coerceIn(0.02f, 0.5f),
         )
     }
 

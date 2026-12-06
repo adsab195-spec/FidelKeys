@@ -1,5 +1,10 @@
 package app.fidelkeys.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Button
+import androidx.compose.foundation.horizontalScroll
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -193,6 +198,18 @@ private fun StudioEditor(initial: KeyboardThemeSpec, onCancel: () -> Unit, onSav
                 Text("Opacity  ${(t.bgOpacity * 100).toInt()}%")
                 Slider(t.bgOpacity, { t = t.copy(bgOpacity = it) }, valueRange = 0f..1f)
                 Text("Tip: turn on \"Apple glass\" so keys stay readable over the photo.", style = MaterialTheme.typography.bodySmall)
+            }
+
+            Section("Background texture")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BG_TEXTURES.forEachIndexed { i, name ->
+                    if (t.bgTexture == i) Button({ t = t.copy(bgTexture = i) }) { Text(name) }
+                    else OutlinedButton({ t = t.copy(bgTexture = i) }) { Text(name) }
+                }
+            }
+            if (t.bgTexture != 0) {
+                Text("Texture strength  ${(t.bgTextureAlpha * 100).toInt()}%")
+                Slider(t.bgTextureAlpha, { t = t.copy(bgTextureAlpha = it) }, valueRange = 0.03f..0.4f)
             }
 
             Section("Colors")

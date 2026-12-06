@@ -15,7 +15,7 @@ object Phonetic {
         "q" to 0x1240, "b" to 0x1260, "v" to 0x1268, "t" to 0x1270, "ch" to 0x1278, "n" to 0x1290,
         "ny" to 0x1298, "gn" to 0x1298, "k" to 0x12A8, "kh" to 0x12B8, "w" to 0x12C8, "z" to 0x12D8, "zh" to 0x12E0,
         "y" to 0x12E8, "d" to 0x12F0, "j" to 0x1300, "g" to 0x1308, "f" to 0x1348, "p" to 0x1350,
-        "ts" to 0x1338, "x" to 0x1238, "c" to 0x1278,
+        "ts" to 0x1338, "x" to 0x1238, "c" to 0x1278, "th" to 0x1270, "ph" to 0x1348,
     )
     private const val GLOTTAL = 0x12A0 // አ
 
@@ -80,6 +80,13 @@ object Phonetic {
                 base = DOUBLE[lc] ?: base; i++ // tt -> ጠ
             }
             if (i < s.length && s[i] == '\'') { base = APOS[key] ?: base; i++ }
+            // English-style glide: "tio" / "pia" = ት+ዮ / ፕ+ያ (Ethiopia -> ኢትዮጵያ)
+            if (i + 1 < s.length && s[i].lowercaseChar() == 'i' && s[i + 1].lowercaseChar() in "aou" ) {
+                out += Tok(base, 5); i++
+                val (o, n) = vowel(s, i, initial = false, eAsFirst, prevH = false)
+                out += Tok(0x12E8, o); i += n
+                continue
+            }
             if (i < s.length && isVowel(s[i])) {
                 val (o, n) = vowel(s, i, initial = false, eAsFirst, prevH = key == "h")
                 out += Tok(base, o); i += n
@@ -138,7 +145,7 @@ object Phonetic {
         val ba = ca - (ca - 0x1200) % 8; val bb = cb - (cb - 0x1200) % 8
         val oa = ca - ba; val ob = cb - bb
         return when {
-            ba == bb -> 2.0
+            ba == bb -> if (ba == 0x12A0) 1.0 else 2.0 // initial vowels (አ ኢ እ ኦ) are easily mixed up
             bb in groupOf(ba) -> if (oa == ob) 1.0 else 3.0
             else -> 6.0
         }

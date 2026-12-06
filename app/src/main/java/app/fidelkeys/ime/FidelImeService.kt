@@ -53,6 +53,7 @@ import app.fidelkeys.core.ThemeCatalog
 import app.fidelkeys.ui.KeyboardCallbacks
 import app.fidelkeys.ui.KeyboardRoot
 import app.fidelkeys.ui.PasteOffer
+import app.fidelkeys.ui.PanelState
 import app.fidelkeys.ui.ResolvedTheme
 import kotlin.math.abs
 
@@ -194,6 +195,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        PanelState.token++ // always show the keys, not a panel that was left open
         super.onStartInputView(info, restarting)
         val s = SettingsStore.settings
         val cls = info.inputType and InputType.TYPE_MASK_CLASS

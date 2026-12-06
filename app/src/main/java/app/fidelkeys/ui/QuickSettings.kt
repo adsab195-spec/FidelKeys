@@ -1,5 +1,7 @@
 package app.fidelkeys.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
@@ -27,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fidelkeys.SettingsStore
 import app.fidelkeys.core.KeyboardSettings
+
+/** Bumped by the service whenever the keyboard opens, so a panel left open (settings, fonts) never hides the keys. */
+internal object PanelState { var token by androidx.compose.runtime.mutableStateOf(0) }
 
 private class Toggle(val icon: String, val label: String, val on: (KeyboardSettings) -> Boolean, val flip: KeyboardSettings.() -> KeyboardSettings)
 
