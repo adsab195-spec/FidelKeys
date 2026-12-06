@@ -145,7 +145,7 @@ object Phonetic {
         val ba = ca - (ca - 0x1200) % 8; val bb = cb - (cb - 0x1200) % 8
         val oa = ca - ba; val ob = cb - bb
         return when {
-            ba == bb -> if (ba == 0x12A0) 1.0 else 2.0 // initial vowels (አ ኢ እ ኦ) are easily mixed up
+            ba == bb -> if (ba == 0x12A0) 0.5 else 2.0 // initial vowels (አ ኢ እ ኦ) are easily mixed up
             bb in groupOf(ba) -> if (oa == ob) 1.0 else 3.0
             else -> 6.0
         }
@@ -154,7 +154,7 @@ object Phonetic {
     private fun cost(w: String, ref: String): Double {
         var c = 0.0
         for (i in ref.indices) c += if (i < w.length) letterCost(w[i], ref[i]) else 6.0
-        return c + 0.3 * maxOf(0, w.length - ref.length)
+        return c + 0.7 * maxOf(0, w.length - ref.length) // a longer word is a completion, not what was typed
     }
 
     /** What the person's own spelling (the rules, literally) is worth next to a dictionary word. */
