@@ -137,7 +137,16 @@ object Phonetic {
     // ---- closeness scoring: how far is a dictionary word from what the person actually typed? ----
     private fun groupOf(b: Int): Set<Int> = setOf(b) + (ALTS[b] ?: emptyList()) + ALTS.filter { b in it.value }.keys
 
-    /** Cost of one letter: same letter 0, same family but other twin 1, same consonant other vowel 2, both 3, different 6. */
+    /** Cost of a vowel-order mismatch (candidate order [oa] vs typed order [ob]); some are common, easy slips. */
+    private fun orderCost(oa: Int, ob: Int, glottal: Boolean): Double = when {
+        oa == ob -> 0.0
+        ob == 4 && (oa == 0 || oa == 5) -> 0.4          // typed "e": usually means ä or ə
+        (ob == 2 || ob == 1) && oa == 5 -> 1.5          // typed "i" / "u" where the word has a bare consonant
+        glottal -> 0.5                                  // initial vowels (አ ኢ እ ኦ) are easily mixed up
+        else -> 2.0
+    }
+
+    /** Cost of one letter: same letter 0, same family (other twin) 1 + vowel cost, same consonant: vowel cost, different 6. */
     private fun letterCost(a: Char, b: Char): Double {
         if (a == b) return 0.0
         val ca = a.code; val cb = b.code
@@ -145,8 +154,8 @@ object Phonetic {
         val ba = ca - (ca - 0x1200) % 8; val bb = cb - (cb - 0x1200) % 8
         val oa = ca - ba; val ob = cb - bb
         return when {
-            ba == bb -> if (ba == 0x12A0) 0.5 else 2.0 // initial vowels (አ ኢ እ ኦ) are easily mixed up
-            bb in groupOf(ba) -> if (oa == ob) 1.0 else 3.0
+            ba == bb -> orderCost(oa, ob, ba == 0x12A0)
+            bb in groupOf(ba) -> 1.0 + orderCost(oa, ob, false)
             else -> 6.0
         }
     }
@@ -166,7 +175,7 @@ object Phonetic {
      * A word that is far from the typed spelling loses to the literal transliteration, so `Qattera` gives ቃጤራ, not ቁጥር,
      * while loose spellings like `dehina` still find ደህና.
      */
-    fun candidates(predictor: Predictor, word: String, prev: String = "", limit: Int = 6): List<String> {
+    fun candidates(predictor: Predictor, word: String, prev: String = "", limit: Int = 6, memory: Map<String, String> = emptyMap()): List<String> {
         val t = tokenize(word)
         if (t.isEmpty()) return emptyList()
         val primary = render(t)
@@ -181,10 +190,15 @@ object Phonetic {
             for (w in predictor.suggest(Lang.AM, v, prev, 8)) pool += w
             if (pool.size >= 60) break
         }
-        fun score(w: String) = minOf(cost(w, primary), cost(w, loose) + 0.5, cost(w, plain) + 1.0, cost(w, plainLoose) + 1.5)
+        // closeness to the typed spelling, minus a bonus for common words (so the usual word wins close calls)
+        fun score(w: String) = minOf(cost(w, primary), cost(w, loose) + 0.5, cost(w, plain) + 1.0, cost(w, plainLoose) + 1.5) -
+            minOf(0.6, 0.06 * Math.log(1.0 + predictor.frequency(Lang.AM, w)))
         val ranked = pool.toMutableList()
         if (primary !in pool) ranked += primary
         val scored = ranked.map { it to (if (it == primary && it !in pool) LITERAL_COST else score(it)) }
-        return scored.sortedBy { it.second }.map { it.first }.take(limit) // stable: ties keep dictionary order
+        val result = scored.sortedBy { it.second }.map { it.first } // stable: ties keep dictionary order
+        // a spelling the person chose before for this exact typing always comes first
+        val remembered = memory[word.lowercase()]
+        return (if (remembered != null) listOf(remembered) + result.filter { it != remembered } else result).take(limit)
     }
 }

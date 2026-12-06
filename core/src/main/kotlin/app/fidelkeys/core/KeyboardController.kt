@@ -31,6 +31,9 @@ class KeyboardController(
     var smartPunctuation = true
     /** TextStyles index applied to letters typed on the English layer (0 = off). */
     var englishStyle = 0
+    /** Latin typing -> the Amharic word the person picked for it last time (learned from suggestion taps). */
+    val phoneticMemory = mutableMapOf<String, String>()
+    var onPhoneticLearned: (() -> Unit)? = null
 
     var state = KeyboardState()
         private set
@@ -123,6 +126,11 @@ class KeyboardController(
         if (typed.isNotEmpty()) sink.deleteBefore(typed.length)
         sink.commit(if (smartPunctuation) "$word " else word)
         if (learningEnabled) predictor.learn(langOf(word), word, prev)
+        if (learningEnabled && phoneticEnabled && Phonetic.isLatinWord(typed) && langOf(word) == Lang.AM) {
+            if (phoneticMemory.size > 2000) phoneticMemory.clear()
+            phoneticMemory[typed.lowercase()] = word
+            onPhoneticLearned?.invoke()
+        }
         undo = null; lastSpaceAt = 0
         afterEdit()
     }
@@ -132,7 +140,7 @@ class KeyboardController(
         val (word, prev) = splitContext(sink.textBefore(60))
         val lang = state.language
         if (phonetic(word)) {
-            val am = Phonetic.candidates(predictor, word, prev, SUGGESTION_COUNT)
+            val am = Phonetic.candidates(predictor, word, prev, SUGGESTION_COUNT, phoneticMemory)
             set(state.copy(suggestions = (listOf(word) + am).distinct().take(SUGGESTION_COUNT + 1)))
             return
         }
@@ -208,7 +216,7 @@ class KeyboardController(
         if (word.isEmpty()) return
         val lang = state.language
         if (phonetic(word)) {
-            val fix = Phonetic.candidates(predictor, word, prev, 1).firstOrNull()
+            val fix = Phonetic.candidates(predictor, word, prev, 1, phoneticMemory).firstOrNull()
             // A real English word with no matching Amharic word stays English (Ethiopia, Telegram ...).
             val keepEnglish = fix != null && !predictor.isKnown(Lang.AM, fix) && predictor.isKnown(Lang.EN, word.lowercase())
             if (fix != null && !keepEnglish) {

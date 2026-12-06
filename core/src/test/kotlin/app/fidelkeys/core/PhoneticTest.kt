@@ -38,6 +38,11 @@ class PhoneticTest {
         assertEquals("ኢትዮጵያ", Phonetic.candidates(pr, "Ethiopia").first())
     }
 
+    @Test fun rememberedChoiceComesFirst() {
+        val pr = Predictor().apply { loadWords(Lang.AM, listOf("መሬትን 900", "መረጠን 300")) }
+        assertEquals("መረጠን", Phonetic.candidates(pr, "mereten", memory = mapOf("mereten" to "መረጠን")).first())
+    }
+
     @Test fun looseSpellingFindsDictionaryWord() {
         assertEquals("ደህና", Phonetic.candidates(predictor, "dehina").first())
         assertEquals("ነኝ", Phonetic.candidates(predictor, "negn").first())

@@ -168,6 +168,10 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         SettingsStore.init(this)
         clipboard = ClipboardHistory(this)
         controller = KeyboardController(ImeSink(), Engine.predictor(this)).also {
+            // remembers which Amharic word you picked for a Latin spelling
+            val sp = getSharedPreferences("phonetic", MODE_PRIVATE)
+            sp.getStringSet("m", emptySet())?.forEach { e -> e.split('\t').let { p -> if (p.size == 2) it.phoneticMemory[p[0]] = p[1] } }
+            it.onPhoneticLearned = { sp.edit().putStringSet("m", it.phoneticMemory.map { (k, v) -> "$k\t$v" }.toSet()).apply() }
             it.onStateChanged = { s -> keyboardState = s }
         }
         keyboardState = controller.state

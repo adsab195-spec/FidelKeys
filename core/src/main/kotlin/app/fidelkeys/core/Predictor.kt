@@ -102,6 +102,9 @@ class Predictor(private val store: UserWordStore? = null) {
     fun autocorrect(lang: Lang, word: String): String? =
         if (lang == Lang.EN) model(lang).autocorrect(word) else null
 
+    /** How often a word is used (dictionary count + what the person typed); 0 if unknown. */
+    fun frequency(lang: Lang, word: String): Int = model(lang).let { it.index[it.norm(word)]?.freq ?: 0 }
+
     fun isKnown(lang: Lang, word: String): Boolean = model(lang).let { (it.index[it.norm(word)]?.freq ?: 0) > 0 }
 
     fun learn(lang: Lang, word: String, prev: String = "") = synchronized(lock) {
