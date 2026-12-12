@@ -1,6 +1,7 @@
 package app.fidelkeys
 
 import android.content.Context
+import app.fidelkeys.core.EmojiIndex
 import app.fidelkeys.core.Lang
 import app.fidelkeys.core.Predictor
 import app.fidelkeys.core.UserWordStore
@@ -30,6 +31,15 @@ object Engine {
             }
         }, "fidel-dictionaries").apply { priority = Thread.MIN_PRIORITY; start() }
         return p
+    }
+
+    @Volatile private var emojis: EmojiIndex? = null
+
+    /** Emoji names + keywords (90 KB, parsed in a few ms). Null if the asset can't be read, so typing never depends on it. */
+    fun emojiIndex(context: Context): EmojiIndex? = emojis ?: synchronized(this) {
+        emojis ?: runCatching {
+            EmojiIndex(lines(context.applicationContext, "dict/emoji.tsv")).also { it.isSupported = EmojiSupport::canDraw }
+        }.getOrNull().also { emojis = it }
     }
 
     private fun lines(ctx: Context, path: String): List<String> =

@@ -34,6 +34,9 @@ class KeyboardController(
     /** Latin typing -> the Amharic word the person picked for it last time (learned from suggestion taps). */
     val phoneticMemory = mutableMapOf<String, String>()
     var onPhoneticLearned: (() -> Unit)? = null
+    /** Emoji by name: typing "fire" offers 🔥 in the suggestion bar. Set once the (small) emoji list is loaded; null = off. */
+    @Volatile var emojis: EmojiIndex? = null
+    var emojiSuggestions = true
 
     var state = KeyboardState()
         private set
@@ -124,6 +127,13 @@ class KeyboardController(
     fun onSuggestionPicked(word: String) {
         val (typed, prev) = splitContext(sink.textBefore(60))
         if (typed.isNotEmpty()) sink.deleteBefore(typed.length)
+        if (EmojiIndex.isEmoji(word)) {
+            // The typed name is replaced by the emoji; no space, so several emoji can follow each other.
+            sink.commit(word)
+            undo = null; lastSpaceAt = 0
+            afterEdit()
+            return
+        }
         sink.commit(if (smartPunctuation) "$word " else word)
         if (learningEnabled) predictor.learn(langOf(word), word, prev)
         if (learningEnabled && phoneticEnabled && Phonetic.isLatinWord(typed) && langOf(word) == Lang.AM) {
@@ -141,12 +151,29 @@ class KeyboardController(
         val lang = state.language
         if (phonetic(word)) {
             val am = Phonetic.candidates(predictor, word, prev, SUGGESTION_COUNT, phoneticMemory)
-            set(state.copy(suggestions = (listOf(word) + am).distinct().take(SUGGESTION_COUNT + 1)))
+            val head = (listOf(word) + am).distinct().take(SUGGESTION_COUNT + 1)
+            set(state.copy(suggestions = withEmoji(word, head.take(1), head.drop(1))))
             return
         }
         val list = if (word.isEmpty()) predictor.nextWords(lang, prev, SUGGESTION_COUNT)
-        else (listOf(word) + predictor.suggest(lang, word, prev, SUGGESTION_COUNT).filter { it != word }).take(SUGGESTION_COUNT + 1)
+        else {
+            val words = predictor.suggest(lang, word, prev, SUGGESTION_COUNT).filter { it != word }
+            if (lang == Lang.EN) withEmoji(word, listOf(word), words.take(SUGGESTION_COUNT))
+            else (listOf(word) + words).take(SUGGESTION_COUNT + 1)
+        }
         set(state.copy(suggestions = list))
+    }
+
+    /**
+     * [first] (the typed word), then the emoji whose name or keyword is exactly what was typed, then the word suggestions,
+     * then emoji that only start with it. English letters only; Amharic text has no emoji names.
+     */
+    private fun withEmoji(typed: String, first: List<String>, words: List<String>): List<String> {
+        val idx = emojis
+        if (!emojiSuggestions || idx == null || !Phonetic.isLatinWord(typed)) return first + words
+        val exact = idx.search(typed, EMOJI_EXACT)
+        val more = idx.search(typed, EMOJI_EXACT + EMOJI_PREFIX, prefix = true).filter { it !in exact }.take(EMOJI_PREFIX)
+        return (first + exact + words + more).distinct().take(SUGGESTION_COUNT + 1 + EMOJI_EXACT + EMOJI_PREFIX)
     }
 
     // ---- internals ----------------------------------------------------------
@@ -288,6 +315,8 @@ class KeyboardController(
     companion object {
         /** The bar scrolls sideways, so we can offer far more than fit on screen. */
         const val SUGGESTION_COUNT = 12
+        private const val EMOJI_EXACT = 5
+        private const val EMOJI_PREFIX = 3
         /** Names (mid-sentence capitals), acronyms and camelCase brands (iPhone, NASA) are left alone. */
         internal fun mayAutocorrect(word: String, head: String): Boolean {
             if (word.drop(1).any { it.isUpperCase() }) return false

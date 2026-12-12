@@ -68,6 +68,7 @@ object SettingsStore {
         keyPopups = prefs.getBoolean("keyPopups", true),
         keySound = prefs.getBoolean("keySound", false),
         toolbar = prefs.getBoolean("toolbar", true),
+        emojiSuggestions = prefs.getBoolean("emojiSuggest", true),
         englishStyle = prefs.getInt("englishStyle", 0),
     )
 
@@ -104,6 +105,7 @@ object SettingsStore {
             .putBoolean("keyPopups", s.keyPopups)
             .putBoolean("keySound", s.keySound)
             .putBoolean("toolbar", s.toolbar)
+            .putBoolean("emojiSuggest", s.emojiSuggestions)
             .putInt("englishStyle", s.englishStyle)
             .apply()
     }

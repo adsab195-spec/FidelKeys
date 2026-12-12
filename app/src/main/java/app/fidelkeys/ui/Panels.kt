@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.fidelkeys.EmojiSupport
 import app.fidelkeys.core.KeyAction
 import app.fidelkeys.core.KeyboardState
 import app.fidelkeys.core.Layer
@@ -65,7 +66,12 @@ internal fun EmojiPanel(
     state: KeyboardState, theme: ResolvedTheme, keyH: Dp, recents: List<String>, cb: KeyboardCallbacks,
 ) {
     var tab by remember { mutableIntStateOf(0) }
-    val tabs = if (recents.isEmpty()) EMOJI_TABS else listOf("🕘" to recents) + EMOJI_TABS
+    val drawable = remember(recents.toList()) {
+        // Only what this phone's font can draw (never an empty list: if the check removes everything, show it all).
+        val all = if (recents.isEmpty()) EMOJI_TABS else listOf("🕘" to recents.toList()) + EMOJI_TABS
+        all.map { (icon, list) -> icon to list.filter { EmojiSupport.canDraw(it) }.ifEmpty { list } }
+    }
+    val tabs = drawable
     val safeTab = tab.coerceIn(0, tabs.lastIndex)
     Row(Modifier.fillMaxWidth().height(BAR_H)) {
         tabs.forEachIndexed { i, t ->

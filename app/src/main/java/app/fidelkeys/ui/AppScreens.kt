@@ -187,6 +187,7 @@ private fun SettingsScreen() {
         )
         ToggleRow("Autocorrect (English)", s.autocorrect) { v -> SettingsStore.update { copy(autocorrect = v) } }
         ToggleRow("Word prediction & next-word suggestions", s.suggestions) { v -> SettingsStore.update { copy(suggestions = v) } }
+        ToggleRow("Emoji suggestions (type \"fire\" to get 🔥)", s.emojiSuggestions) { v -> SettingsStore.update { copy(emojiSuggestions = v) } }
         ToggleRow("Auto-space & smart punctuation", s.smartPunctuation) { v -> SettingsStore.update { copy(smartPunctuation = v) } }
         ToggleRow("Key popups (character preview)", s.keyPopups) { v -> SettingsStore.update { copy(keyPopups = v) } }
         ToggleRow("Key sound", s.keySound) { v -> SettingsStore.update { copy(keySound = v) } }

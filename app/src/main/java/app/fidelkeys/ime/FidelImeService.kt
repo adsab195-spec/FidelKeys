@@ -43,6 +43,7 @@ import app.fidelkeys.ClipboardHistory
 import app.fidelkeys.Engine
 import app.fidelkeys.MainActivity
 import app.fidelkeys.SettingsStore
+import app.fidelkeys.core.EmojiIndex
 import app.fidelkeys.core.KeyAction
 import app.fidelkeys.core.KeyboardController
 import app.fidelkeys.core.KeyboardState
@@ -86,24 +87,32 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     private var pasteAt = 0L
     private var pasteSeq = 0L
 
+    // Runs inside the keyboard process, so nothing here may throw. Android 10 made clipboard access stricter: the clip can be
+    // unreadable (null / empty) when this keyboard is not the focused one, and coerceToText() opens a content:// URI
+    // (a copied file, contact ...) which can throw SecurityException / FileNotFoundException.
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        val clip = clipManager.primaryClip ?: return@OnPrimaryClipChangedListener
-        val desc = clip.description
-        if (desc.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
-            paste = null
-            return@OnPrimaryClipChangedListener
-        }
-        val item = clip.getItemAt(0) ?: return@OnPrimaryClipChangedListener
-        val imageMime = (0 until desc.mimeTypeCount).map { desc.getMimeType(it) }.firstOrNull { it.startsWith("image/") }
-        val uri = item.uri
-        if (imageMime != null && uri != null) {
-            offerImage(uri, imageMime)
-            return@OnPrimaryClipChangedListener
-        }
-        val text = item.coerceToText(this)?.toString()
-        if (!text.isNullOrBlank() && text.length < 2000) {
-            if (SettingsStore.settings.clipboard) clipboard.add(text)
-            offerText(text)
+        try {
+            val clip = clipManager.primaryClip ?: return@OnPrimaryClipChangedListener
+            if (clip.itemCount == 0) return@OnPrimaryClipChangedListener
+            val desc = clip.description
+            if (desc?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
+                paste = null
+                return@OnPrimaryClipChangedListener
+            }
+            val item = clip.getItemAt(0) ?: return@OnPrimaryClipChangedListener
+            val imageMime = desc?.let { d -> (0 until d.mimeTypeCount).map { d.getMimeType(it) }.firstOrNull { it.startsWith("image/") } }
+            val uri = item.uri
+            if (imageMime != null && uri != null) {
+                offerImage(uri, imageMime)
+                return@OnPrimaryClipChangedListener
+            }
+            val text = (item.text ?: if (uri == null) item.coerceToText(this) else null)?.toString()
+            if (!text.isNullOrBlank() && text.length < 2000) {
+                if (SettingsStore.settings.clipboard) clipboard.add(text)
+                offerText(text)
+            }
+        } catch (_: Throwable) {
+            // an unreadable clip simply isn't offered
         }
     }
 
@@ -173,6 +182,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             sp.getStringSet("m", emptySet())?.forEach { e -> e.split('\t').let { p -> if (p.size == 2) it.phoneticMemory[p[0]] = p[1] } }
             it.onPhoneticLearned = { sp.edit().putStringSet("m", it.phoneticMemory.map { (k, v) -> "$k\t$v" }.toSet()).apply() }
             it.onStateChanged = { s -> keyboardState = s }
+            it.emojis = Engine.emojiIndex(this)
         }
         keyboardState = controller.state
         recents += (prefs.getString("recents", "") ?: "").split(" ").filter { it.isNotEmpty() }
@@ -181,9 +191,11 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     }
 
     override fun onCreateInputView(): View {
-        val decor = window.window!!.decorView
-        ViewTreeOwners.install(decor, this, this, this)
+        // Owners go on the window's decor view (the IME has no Activity); the keyboard view below is attached inside it.
+        window?.window?.decorView?.let { ViewTreeOwners.install(it, this, this, this) }
         return ComposeView(this).apply {
+            // Also on the view itself: the lookup walks up from the ComposeView, so it is found however the window is wrapped.
+            ViewTreeOwners.install(this, this@FidelImeService, this@FidelImeService, this@FidelImeService)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val settings = SettingsStore.settings
@@ -270,6 +282,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         controller.suggestionsEnabled = s.suggestions && !fieldPassword
         controller.phoneticEnabled = s.phonetic && !fieldPassword && !fieldCodeLike
         controller.smartPunctuation = s.smartPunctuation
+        controller.emojiSuggestions = s.emojiSuggestions && !fieldPassword && !fieldCodeLike
         controller.englishStyle = s.englishStyle
         bumpStyleTimer() // a style was picked or changed
         controller.refreshSuggestions()
@@ -304,7 +317,10 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     private val callbacks by lazy {
         KeyboardCallbacks(
             onKey = { controller.onKey(it) },
-            onSuggestion = { controller.onSuggestionPicked(it) },
+            onSuggestion = { w ->
+                controller.onSuggestionPicked(w)
+                if (EmojiIndex.isEmoji(w)) recordEmoji(w) // an emoji picked from the bar joins the recent list too
+            },
             onVowel = { controller.onVowelPicked(it) },
             onToggleLabiovelars = { controller.toggleLabiovelars() },
             onText = { controller.commitText(it) },
@@ -344,7 +360,9 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     private val clickSound by lazy { KeyClick() }
 
-    private fun feedback() {
+    private fun feedback() = runCatching { feedbackNow() }
+
+    private fun feedbackNow() {
         val st = SettingsStore.settings
         bumpStyleTimer() // typing keeps the style alive
         if (st.keySound) clickSound.play()

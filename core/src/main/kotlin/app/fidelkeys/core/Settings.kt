@@ -32,6 +32,8 @@ data class KeyboardSettings(
     val keySound: Boolean = false,
     /** Top bar with clipboard / emoji buttons (the settings button always stays). */
     val toolbar: Boolean = true,
+    /** Typing an emoji's name ("fire") offers it in the suggestion bar. */
+    val emojiSuggestions: Boolean = true,
     /** Index into TextStyles: styled Unicode letters on the English layer (0 = normal). */
     val englishStyle: Int = 0,
 )
