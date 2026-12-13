@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -72,24 +73,28 @@ internal fun EmojiPanel(
         all.map { (icon, list) -> icon to list.filter { EmojiSupport.canDraw(it) }.ifEmpty { list } }
     }
     val tabs = drawable
-    val safeTab = tab.coerceIn(0, tabs.lastIndex)
+    val artIndex = tabs.size // the last tab is the emoji art tab
+    val safeTab = tab.coerceIn(0, artIndex)
+    val isArt = safeTab == artIndex
     Row(Modifier.fillMaxWidth().height(BAR_H)) {
-        tabs.forEachIndexed { i, t ->
+        (tabs.map { it.first } + "🎨").forEachIndexed { i, icon ->
             Box(
                 Modifier.weight(1f).fillMaxSize()
                     .background(if (i == safeTab) theme.keyFunction else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(50))
                     .clickable { tab = i },
                 contentAlignment = Alignment.Center,
-            ) { Label(t.first, theme.text, 18.sp) }
+            ) { Label(icon, theme.text, 18.sp) }
         }
     }
-    LazyVerticalGrid(
+    if (isArt) {
+        EmojiArtList(theme, Modifier.fillMaxWidth().height(keyH * 3 + BAR_H), cb)
+    } else LazyVerticalGrid(
         columns = GridCells.Adaptive(42.dp),
         modifier = Modifier.fillMaxWidth().height(keyH * 3 + BAR_H).pointerInput(tabs.size, safeTab) {
             // Swipe left / right to change category.
             var dx = 0f
             detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
-                if (dx < -90f) tab = (safeTab + 1).coerceAtMost(tabs.lastIndex)
+                if (dx < -90f) tab = (safeTab + 1).coerceAtMost(artIndex)
                 else if (dx > 90f) tab = (safeTab - 1).coerceAtLeast(0)
             }) { _, d -> dx += d }
         },
@@ -166,4 +171,36 @@ private fun PanelButton(label: String, theme: ResolvedTheme, modifier: Modifier,
             .clickable { onTap() },
         contentAlignment = Alignment.Center,
     ) { if (glyph != null) GlyphIcon(glyph, theme.text, size = 24.dp) else Label(label, theme.text, 15.sp) }
+}
+
+/** The "art" tab: category chips on top, then big tappable cards; a tap types the whole art (line breaks included). */
+@Composable
+private fun EmojiArtList(theme: ResolvedTheme, modifier: Modifier, cb: KeyboardCallbacks) {
+    var cat by remember { mutableIntStateOf(0) }
+    val current = EMOJI_ARTS[cat.coerceIn(0, EMOJI_ARTS.lastIndex)]
+    Column(modifier) {
+        LazyRow(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            items(EMOJI_ARTS.size) { i ->
+                val c = EMOJI_ARTS[i]
+                Box(
+                    Modifier.padding(horizontal = 3.dp, vertical = 4.dp)
+                        .background(if (i == cat) theme.keyFunction else theme.key, RoundedCornerShape(50))
+                        .clickable { cat = i }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Label(c.icon + " " + c.name, theme.text, 14.sp) }
+            }
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            items(current.arts, key = { current.name + it.text }) { art ->
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp)
+                        .background(theme.key, RoundedCornerShape(16.dp))
+                        .clickable { cb.onText(art.text) }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Label(art.text, theme.text, 17.sp, maxLines = 12) }
+            }
+        }
+    }
 }
