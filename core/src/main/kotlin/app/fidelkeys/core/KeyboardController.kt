@@ -37,6 +37,8 @@ class KeyboardController(
     /** Emoji by name: typing "fire" offers 🔥 in the suggestion bar. Set once the (small) emoji list is loaded; null = off. */
     @Volatile var emojis: EmojiIndex? = null
     var emojiSuggestions = true
+    /** Kaomoji by keyword: typing "shrug" also offers ¯\_(ツ)_/¯. Shares the emoji-suggestion switch. Null = off. */
+    @Volatile var kaomoji: KaomojiIndex? = null
 
     var state = KeyboardState()
         private set
@@ -44,6 +46,12 @@ class KeyboardController(
 
     private var lastSpaceAt = 0L
     private var lastShiftAt = 0L
+    /**
+     * Sticky emoji run: after an emoji is picked from the suggestion bar the same emoji list stays in the bar, and every
+     * further tap appends another emoji. It ends on space or any other key (backspace keeps it while an emoji is still
+     * in front of the cursor, so a wrong pick can be fixed).
+     */
+    private var emojiRun: List<String>? = null
     private var undo: Undo? = null
     private class Undo(val original: String, val corrected: String, val separator: String)
 
@@ -54,6 +62,7 @@ class KeyboardController(
     // ---- public entry points ------------------------------------------------
 
     fun onKey(a: KeyAction) {
+        if (a != KeyAction.Backspace && a != KeyAction.Shift && a != KeyAction.None) emojiRun = null
         when (a) {
             is KeyAction.Syllable -> typeSyllable(a.base)
             is KeyAction.Text -> typeText(a.text)
@@ -73,7 +82,7 @@ class KeyboardController(
 
     /** Paste / emoji / clipboard snippet. */
     fun commitText(text: String) {
-        undo = null; lastSpaceAt = 0
+        undo = null; lastSpaceAt = 0; emojiRun = null
         sink.commit(text)
         afterEdit()
     }
@@ -83,7 +92,7 @@ class KeyboardController(
     fun setEthiopicDigits(on: Boolean) = set(state.copy(ethiopicDigits = on))
 
     fun onStartInput() {
-        undo = null; lastSpaceAt = 0
+        undo = null; lastSpaceAt = 0; emojiRun = null
         set(autoShift(state.copy(pendingBase = null, showLabiovelars = false, stripSticky = false)))
         refreshSuggestions()
     }
@@ -126,10 +135,25 @@ class KeyboardController(
 
     fun onSuggestionPicked(word: String) {
         val (typed, prev) = splitContext(sink.textBefore(60))
-        if (typed.isNotEmpty()) sink.deleteBefore(typed.length)
         if (EmojiIndex.isEmoji(word)) {
+            val inRun = emojiRun != null && endsWithEmoji()
+            if (!inRun && typed.isNotEmpty()) {
+                // First pick: remember the whole emoji list for this word so it can stay in the bar.
+                val idx = emojis
+                val more = if (idx != null) idx.search(typed, EMOJI_RUN_MAX, prefix = true) else emptyList()
+                emojiRun = (state.suggestions.filter { EmojiIndex.isEmoji(it) } + more).distinct().take(EMOJI_RUN_MAX)
+                sink.deleteBefore(typed.length)
+            }
             // The typed name is replaced by the emoji; no space, so several emoji can follow each other.
             sink.commit(word)
+            undo = null; lastSpaceAt = 0
+            afterEdit() // the run keeps the emoji list in the bar
+            return
+        }
+        if (typed.isNotEmpty()) sink.deleteBefore(typed.length)
+        if (kaomoji?.isKaomoji(word) == true) {
+            // A text face replaces the typed word; it is not a word, so nothing is learned from it.
+            sink.commit(if (smartPunctuation) "$word " else word)
             undo = null; lastSpaceAt = 0
             afterEdit()
             return
@@ -146,7 +170,11 @@ class KeyboardController(
     }
 
     fun refreshSuggestions() {
-        if (!suggestionsEnabled) { set(state.copy(suggestions = emptyList())); return }
+        if (!suggestionsEnabled) { emojiRun = null; set(state.copy(suggestions = emptyList())); return }
+        emojiRun?.let { run ->
+            if (endsWithEmoji()) { set(state.copy(suggestions = run)); return }
+            emojiRun = null // the emoji are gone (backspace) or the cursor moved away
+        }
         val (word, prev) = splitContext(sink.textBefore(60))
         val lang = state.language
         if (phonetic(word)) {
@@ -170,13 +198,30 @@ class KeyboardController(
      */
     private fun withEmoji(typed: String, first: List<String>, words: List<String>): List<String> {
         val idx = emojis
-        if (!emojiSuggestions || idx == null || !Phonetic.isLatinWord(typed)) return first + words
-        val exact = idx.search(typed, EMOJI_EXACT)
-        val more = idx.search(typed, EMOJI_EXACT + EMOJI_PREFIX, prefix = true).filter { it !in exact }.take(EMOJI_PREFIX)
-        return (first + exact + words + more).distinct().take(SUGGESTION_COUNT + 1 + EMOJI_EXACT + EMOJI_PREFIX)
+        if (!emojiSuggestions || !Phonetic.isLatinWord(typed)) return first + words
+        val base = if (idx == null) first + words else {
+            val exact = idx.search(typed, EMOJI_EXACT)
+            val more = idx.search(typed, EMOJI_EXACT + EMOJI_PREFIX, prefix = true).filter { it !in exact }.take(EMOJI_PREFIX)
+            (first + exact + words + more).distinct().take(SUGGESTION_COUNT + 1 + EMOJI_EXACT + EMOJI_PREFIX)
+        }
+        // Text faces go last, so they never push a real word or an emoji out of the first spots.
+        val faces = kaomoji?.search(typed, KAOMOJI_MAX).orEmpty().filter { it !in base }
+        return base + faces
     }
 
     // ---- internals ----------------------------------------------------------
+
+    /** True when the character right before the cursor is an emoji (variation selectors / skin tones skipped). */
+    private fun endsWithEmoji(): Boolean {
+        val t = sink.textBefore(16)
+        var i = t.length
+        while (i > 0) {
+            val cp = t.codePointBefore(i)
+            if (cp == 0xFE0F || cp == 0x200D || cp in 0x1F3FB..0x1F3FF) i -= Character.charCount(cp) else break
+        }
+        if (i == 0) return false
+        return EmojiIndex.isEmoji(String(Character.toChars(t.codePointBefore(i))))
+    }
 
     private fun typeSyllable(base: Char) {
         undo = null; lastSpaceAt = 0
@@ -317,6 +362,8 @@ class KeyboardController(
         const val SUGGESTION_COUNT = 12
         private const val EMOJI_EXACT = 5
         private const val EMOJI_PREFIX = 3
+        private const val EMOJI_RUN_MAX = 24
+        private const val KAOMOJI_MAX = 3
         /** Names (mid-sentence capitals), acronyms and camelCase brands (iPhone, NASA) are left alone. */
         internal fun mayAutocorrect(word: String, head: String): Boolean {
             if (word.drop(1).any { it.isUpperCase() }) return false

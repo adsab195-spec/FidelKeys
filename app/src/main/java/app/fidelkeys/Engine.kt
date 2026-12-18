@@ -2,6 +2,7 @@ package app.fidelkeys
 
 import android.content.Context
 import app.fidelkeys.core.EmojiIndex
+import app.fidelkeys.core.KaomojiIndex
 import app.fidelkeys.core.Lang
 import app.fidelkeys.core.Predictor
 import app.fidelkeys.core.UserWordStore
@@ -40,6 +41,14 @@ object Engine {
         emojis ?: runCatching {
             EmojiIndex(lines(context.applicationContext, "dict/emoji.tsv")).also { it.isSupported = EmojiSupport::canDraw }
         }.getOrNull().also { emojis = it }
+    }
+
+    @Volatile private var kaomojis: KaomojiIndex? = null
+
+    /** Kaomoji by category + keyword (~15 KB, parsed in a few ms). Null if the asset can't be read. */
+    fun kaomojiIndex(context: Context): KaomojiIndex? = kaomojis ?: synchronized(this) {
+        kaomojis ?: runCatching { KaomojiIndex(lines(context.applicationContext, "dict/kaomoji.tsv")) }
+            .getOrNull().also { kaomojis = it }
     }
 
     private fun lines(ctx: Context, path: String): List<String> =

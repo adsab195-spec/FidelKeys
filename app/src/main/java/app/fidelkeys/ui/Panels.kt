@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fidelkeys.EmojiSupport
+import app.fidelkeys.Engine
 import app.fidelkeys.core.KeyAction
 import app.fidelkeys.core.KeyboardState
 import app.fidelkeys.core.Layer
@@ -73,11 +75,13 @@ internal fun EmojiPanel(
         all.map { (icon, list) -> icon to list.filter { EmojiSupport.canDraw(it) }.ifEmpty { list } }
     }
     val tabs = drawable
-    val artIndex = tabs.size // the last tab is the emoji art tab
+    val kaoIndex = tabs.size     // text faces (kaomoji)
+    val artIndex = tabs.size + 1 // the last tab is the emoji art tab
     val safeTab = tab.coerceIn(0, artIndex)
+    val isKao = safeTab == kaoIndex
     val isArt = safeTab == artIndex
     Row(Modifier.fillMaxWidth().height(BAR_H)) {
-        (tabs.map { it.first } + "🎨").forEachIndexed { i, icon ->
+        (tabs.map { it.first } + "ツ" + "🎨").forEachIndexed { i, icon ->
             Box(
                 Modifier.weight(1f).fillMaxSize()
                     .background(if (i == safeTab) theme.keyFunction else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(50))
@@ -88,6 +92,8 @@ internal fun EmojiPanel(
     }
     if (isArt) {
         EmojiArtList(theme, Modifier.fillMaxWidth().height(keyH * 3 + BAR_H), cb)
+    } else if (isKao) {
+        KaomojiList(theme, Modifier.fillMaxWidth().height(keyH * 3 + BAR_H), cb)
     } else LazyVerticalGrid(
         columns = GridCells.Adaptive(42.dp),
         modifier = Modifier.fillMaxWidth().height(keyH * 3 + BAR_H).pointerInput(tabs.size, safeTab) {
@@ -171,6 +177,53 @@ private fun PanelButton(label: String, theme: ResolvedTheme, modifier: Modifier,
             .clickable { onTap() },
         contentAlignment = Alignment.Center,
     ) { if (glyph != null) GlyphIcon(glyph, theme.text, size = 24.dp) else Label(label, theme.text, 15.sp) }
+}
+
+/** Rough on-screen width of a text face: wide (CJK / full-width) characters count double. */
+private fun faceWidth(s: String): Int {
+    var w = 0
+    for (c in s) w += if (c.code >= 0x2E80 || c.code in 0xFF00..0xFFEF) 2 else 1
+    return w
+}
+
+/** The kaomoji tab: category chips on top, then a grid of text faces; a tap types the face. Long ones take a whole row. */
+@Composable
+private fun KaomojiList(theme: ResolvedTheme, modifier: Modifier, cb: KeyboardCallbacks) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val index = remember { Engine.kaomojiIndex(ctx) }
+    if (index == null || index.categories.isEmpty()) {
+        Box(modifier, contentAlignment = Alignment.Center) { Label("Kaomoji are not available", theme.hint, 15.sp) }
+        return
+    }
+    var cat by remember { mutableIntStateOf(0) }
+    val cats = index.categories
+    val current = cats[cat.coerceIn(0, cats.lastIndex)]
+    // Only faces this phone can draw (never an empty list: if the check removes everything, show it all).
+    val faces = remember(current) { index.inCategory(current).let { all -> all.filter { EmojiSupport.canDrawText(it) }.ifEmpty { all } } }
+    Column(modifier) {
+        LazyRow(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            items(cats.size) { i ->
+                Box(
+                    Modifier.padding(horizontal = 3.dp, vertical = 4.dp)
+                        .background(if (i == cat) theme.keyFunction else theme.key, RoundedCornerShape(50))
+                        .clickable { cat = i }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Label(cats[i], theme.text, 14.sp) }
+            }
+        }
+        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxWidth().weight(1f)) {
+            items(faces, key = { it }, span = { k -> GridItemSpan(if (faceWidth(k) > 14) maxLineSpan else 1) }) { k ->
+                Box(
+                    Modifier.padding(horizontal = 3.dp, vertical = 3.dp).fillMaxWidth()
+                        .background(theme.key, RoundedCornerShape(14.dp))
+                        .clickable { cb.onText(k) }
+                        .padding(horizontal = 6.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Label(k, theme.text, 17.sp) }
+            }
+        }
+    }
 }
 
 /** The "art" tab: category chips on top, then big tappable cards; a tap types the whole art (line breaks included). */

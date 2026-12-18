@@ -195,8 +195,10 @@ private fun KeyboardBody(
     Column(modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp)) {
         when (state.layer) {
             Layer.AMHARIC, Layer.ENGLISH -> {
-                if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, cb)
-                else if (paste != null) PasteBar(paste, theme, cb)
+                // The tool buttons (emoji, quick settings, fonts, clipboard) stay on screen next to the suggestions and the
+                // paste chip, so they are never hidden by the prediction bar.
+                if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, settings.toolbar, onQuickSettings, onFonts, cb)
+                else if (paste != null) PasteBar(paste, theme, settings.toolbar, onQuickSettings, onFonts, cb)
                 else Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
                 if (settings.numberRow && state.layer == Layer.ENGLISH) NumberRow(state, theme, keyH, cb, settings.spaceMode)
@@ -255,9 +257,51 @@ private fun RowScope.ToolbarButton(glyph: Glyph, theme: ResolvedTheme, onTap: ()
     }
 }
 
+private enum class DockItem { EMOJI, SETTINGS, FONTS, CLIPBOARD }
+
+/**
+ * Small round shortcut buttons that sit at the left end of the suggestion bar (and the paste bar) so emoji, quick settings,
+ * fonts and the clipboard are one tap away even while predictions are showing. [maxButtons] is how many fit; with the toolbar
+ * switched off in Settings only the settings button stays, as in the plain toolbar.
+ */
+@Composable
+private fun ToolDock(
+    theme: ResolvedTheme, full: Boolean, maxButtons: Int,
+    onQuickSettings: () -> Unit, onFonts: () -> Unit, cb: KeyboardCallbacks,
+) {
+    val items = if (full) listOf(DockItem.EMOJI, DockItem.SETTINGS, DockItem.FONTS, DockItem.CLIPBOARD).take(maxButtons)
+    else listOf(DockItem.SETTINGS)
+    Row(Modifier.fillMaxHeight().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        items.forEach { item ->
+            Box(
+                Modifier.padding(horizontal = 2.dp).size(34.dp).clip(CircleShape).background(theme.chip())
+                    .clickable {
+                        when (item) {
+                            DockItem.EMOJI -> cb.onKey(KeyAction.ToLayer(Layer.EMOJI))
+                            DockItem.SETTINGS -> onQuickSettings()
+                            DockItem.FONTS -> onFonts()
+                            DockItem.CLIPBOARD -> cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD))
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                when (item) {
+                    DockItem.EMOJI -> GlyphIcon(Glyph.EMOJI, theme.text, size = 19.dp)
+                    DockItem.SETTINGS -> GlyphIcon(Glyph.SETTINGS, theme.text, size = 19.dp)
+                    DockItem.FONTS -> Label("F", theme.text, 16.sp, weight = FontWeight.Bold)
+                    DockItem.CLIPBOARD -> GlyphIcon(Glyph.CLIPBOARD, theme.text, size = 19.dp)
+                }
+            }
+        }
+    }
+}
+
 /** "Paste" chip shown right after a copy / screenshot: thumbnail (or clipboard icon) + label, back arrow to dismiss. */
 @Composable
-private fun PasteBar(offer: PasteOffer, theme: ResolvedTheme, cb: KeyboardCallbacks) {
+private fun PasteBar(
+    offer: PasteOffer, theme: ResolvedTheme, fullToolbar: Boolean,
+    onQuickSettings: () -> Unit, onFonts: () -> Unit, cb: KeyboardCallbacks,
+) {
     val pill = RoundedCornerShape(50)
     Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(48.dp).fillMaxHeight().clickable { cb.onDismissPaste() }, contentAlignment = Alignment.Center) {
@@ -293,7 +337,7 @@ private fun PasteBar(offer: PasteOffer, theme: ResolvedTheme, cb: KeyboardCallba
                 }
             }
         }
-        Spacer(Modifier.width(48.dp))
+        ToolDock(theme, fullToolbar, 2, onQuickSettings, onFonts, cb) // emoji + settings stay reachable
     }
 }
 
@@ -302,30 +346,41 @@ private fun PasteBar(offer: PasteOffer, theme: ResolvedTheme, cb: KeyboardCallba
  * they share the bar evenly.
  */
 @Composable
-private fun SuggestionBar(items: List<String>, theme: ResolvedTheme, cb: KeyboardCallbacks) {
+private fun SuggestionBar(
+    items: List<String>, theme: ResolvedTheme, fullToolbar: Boolean,
+    onQuickSettings: () -> Unit, onFonts: () -> Unit, cb: KeyboardCallbacks,
+) {
     val listState = rememberLazyListState()
     // A new word list starts from the left again.
     LaunchedEffect(items) { listState.scrollToItem(0) }
     val divider = theme.hint.copy(alpha = 0.35f)
     BoxWithConstraints(Modifier.fillMaxWidth().height(BAR_H)) {
-        val minItemW = maxWidth / items.size.coerceIn(1, 4)
-        LazyRow(state = listState, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            itemsIndexed(items) { i, w ->
-                Box(
-                    Modifier.fillMaxHeight().widthIn(min = minItemW)
-                        .drawBehind {
-                            if (i > 0) drawLine(
-                                divider, Offset(0f, size.height * 0.28f), Offset(0f, size.height * 0.72f), 1.dp.toPx(),
+        // Four shortcut buttons on a normal phone, three where the bar is narrow (small phone, one-handed mode).
+        val buttons = if (maxWidth >= 330.dp) 4 else 3
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            ToolDock(theme, fullToolbar, buttons, onQuickSettings, onFonts, cb)
+            Box(Modifier.width(1.dp).height(24.dp).background(divider))
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val minItemW = maxWidth / items.size.coerceIn(1, 4)
+                LazyRow(state = listState, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    itemsIndexed(items) { i, w ->
+                        Box(
+                            Modifier.fillMaxHeight().widthIn(min = minItemW)
+                                .drawBehind {
+                                    if (i > 0) drawLine(
+                                        divider, Offset(0f, size.height * 0.28f), Offset(0f, size.height * 0.72f), 1.dp.toPx(),
+                                    )
+                                }
+                                .clickable { cb.onSuggestion(w) }
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Label(
+                                w, if (i == 0) theme.text else theme.text.copy(alpha = 0.85f), 18.sp, maxLines = 1,
+                                weight = if (i == 0) FontWeight.Medium else FontWeight.Normal,
                             )
                         }
-                        .clickable { cb.onSuggestion(w) }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Label(
-                        w, if (i == 0) theme.text else theme.text.copy(alpha = 0.85f), 18.sp, maxLines = 1,
-                        weight = if (i == 0) FontWeight.Medium else FontWeight.Normal,
-                    )
+                    }
                 }
             }
         }

@@ -183,6 +183,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             it.onPhoneticLearned = { sp.edit().putStringSet("m", it.phoneticMemory.map { (k, v) -> "$k\t$v" }.toSet()).apply() }
             it.onStateChanged = { s -> keyboardState = s }
             it.emojis = Engine.emojiIndex(this)
+            it.kaomoji = Engine.kaomojiIndex(this)
         }
         keyboardState = controller.state
         recents += (prefs.getString("recents", "") ?: "").split(" ").filter { it.isNotEmpty() }
