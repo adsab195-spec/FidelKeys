@@ -39,7 +39,7 @@ Language toggle `EN`/`አ` + swipe the language name on the space bar (hold, the
 Long-press ሀ አ ደ ገ ጸ for ኀ ዐ ዸ ጘ ፀ. Digits on the English top row via long-press.
 
 ## Always-visible tool dock
-The emoji, quick-settings, fonts (F) and clipboard buttons used to live in a toolbar that the suggestion bar replaced as soon as a prediction appeared. They now sit in a small **dock at the left end of the suggestion bar** (4 buttons, 3 on narrow bars / one-handed mode) and, as emoji + settings, next to the Paste chip, so they are reachable at any moment. With the toolbar switched off in Settings only the settings button stays. (`ToolDock` in `ui/KeyboardView.kt`.)
+The emoji, quick-settings, fonts (F) and clipboard buttons used to live in a toolbar that the suggestion bar replaced as soon as a prediction appeared. They are now behind **one small chevron toggle at the left end of the suggestion bar** (and the Paste chip bar), so the predictions keep almost the whole width. Tap the chevron and the four tools slide open across the bar; they fold away again after you use one, when you tap the chevron again, or as soon as you type the next letter. With the toolbar switched off in Settings only the settings button stays. (`ExpandableBar` in `ui/KeyboardView.kt`.)
 
 ## Emoji by name: tap as many as you like
 Typing `fire` offers 🔥 in the suggestion bar. Tapping one replaces the word and **keeps the emoji list in the bar**: every further tap appends another emoji (🔥🚒🧯 ...) until you press space, type a letter, or move the cursor away (backspace keeps the list while an emoji is still in front of the cursor). Logic: `emojiRun` in `KeyboardController`; tests `emojiRun*` in `ControllerTest`.

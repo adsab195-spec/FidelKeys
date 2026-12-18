@@ -257,39 +257,67 @@ private fun RowScope.ToolbarButton(glyph: Glyph, theme: ResolvedTheme, onTap: ()
     }
 }
 
-private enum class DockItem { EMOJI, SETTINGS, FONTS, CLIPBOARD }
-
 /**
- * Small round shortcut buttons that sit at the left end of the suggestion bar (and the paste bar) so emoji, quick settings,
- * fonts and the clipboard are one tap away even while predictions are showing. [maxButtons] is how many fit; with the toolbar
- * switched off in Settings only the settings button stays, as in the plain toolbar.
+ * Top bar for the suggestion and paste states. Instead of four permanent buttons eating the width, it keeps ONE small
+ * round toggle (a chevron) at the left and gives everything else to [content] (the predictions / the Paste chip).
+ *
+ * Tap the toggle and the tools (emoji, quick settings, fonts, clipboard) slide in across the whole bar, replacing
+ * [content] for a moment; the chevron flips to point back. The bar folds itself again after a tool is used, when the
+ * toggle is tapped a second time, or as soon as [resetKey] changes (i.e. the user keeps typing and new predictions arrive).
+ *
+ * With the toolbar switched off in Settings only a plain settings button stays, as in the old toolbar.
  */
 @Composable
-private fun ToolDock(
-    theme: ResolvedTheme, full: Boolean, maxButtons: Int,
-    onQuickSettings: () -> Unit, onFonts: () -> Unit, cb: KeyboardCallbacks,
+private fun ExpandableBar(
+    theme: ResolvedTheme, full: Boolean, onQuickSettings: () -> Unit, onFonts: () -> Unit, cb: KeyboardCallbacks,
+    resetKey: Any?, content: @Composable BoxScope.() -> Unit,
 ) {
-    val items = if (full) listOf(DockItem.EMOJI, DockItem.SETTINGS, DockItem.FONTS, DockItem.CLIPBOARD).take(maxButtons)
-    else listOf(DockItem.SETTINGS)
-    Row(Modifier.fillMaxHeight().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        items.forEach { item ->
+    val divider = theme.hint.copy(alpha = 0.35f)
+    if (!full) {
+        Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(44.dp).fillMaxHeight().clickable { onQuickSettings() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(theme.chip()), contentAlignment = Alignment.Center) {
+                    GlyphIcon(Glyph.SETTINGS, theme.text, size = 19.dp)
+                }
+            }
+            Box(Modifier.width(1.dp).height(24.dp).background(divider))
+            Box(Modifier.weight(1f).fillMaxHeight(), content = content)
+        }
+        return
+    }
+
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(resetKey) { expanded = false }
+    val p by animateFloatAsState(if (expanded) 1f else 0f, tween(190), label = "toolsExpand")
+
+    Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+        // toggle: generous hit area, small visual
+        Box(Modifier.width(44.dp).fillMaxHeight().clickable { expanded = !expanded }, contentAlignment = Alignment.Center) {
             Box(
-                Modifier.padding(horizontal = 2.dp).size(34.dp).clip(CircleShape).background(theme.chip())
-                    .clickable {
-                        when (item) {
-                            DockItem.EMOJI -> cb.onKey(KeyAction.ToLayer(Layer.EMOJI))
-                            DockItem.SETTINGS -> onQuickSettings()
-                            DockItem.FONTS -> onFonts()
-                            DockItem.CLIPBOARD -> cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD))
-                        }
-                    },
+                Modifier.size(32.dp).clip(CircleShape)
+                    .background(if (expanded) theme.accent.copy(alpha = 0.30f) else theme.chip()),
                 contentAlignment = Alignment.Center,
             ) {
-                when (item) {
-                    DockItem.EMOJI -> GlyphIcon(Glyph.EMOJI, theme.text, size = 19.dp)
-                    DockItem.SETTINGS -> GlyphIcon(Glyph.SETTINGS, theme.text, size = 19.dp)
-                    DockItem.FONTS -> Label("F", theme.text, 16.sp, weight = FontWeight.Bold)
-                    DockItem.CLIPBOARD -> GlyphIcon(Glyph.CLIPBOARD, theme.text, size = 19.dp)
+                GlyphIcon(Glyph.CHEVRON, theme.text, Modifier.graphicsLayer { rotationZ = 180f * p }, size = 20.dp)
+            }
+        }
+        Box(Modifier.width(1.dp).height(24.dp).background(divider))
+        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+            if (p < 1f) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer { alpha = 1f - p; translationX = size.width * 0.2f * p },
+                    content = content,
+                )
+            }
+            if (p > 0f) {
+                Row(
+                    Modifier.fillMaxSize().graphicsLayer { alpha = p; translationX = -size.width * 0.2f * (1f - p) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ToolbarButton(Glyph.EMOJI, theme) { expanded = false; cb.onKey(KeyAction.ToLayer(Layer.EMOJI)) }
+                    ToolbarButton(Glyph.SETTINGS, theme) { expanded = false; onQuickSettings() }
+                    ToolbarTextButton("F", theme) { expanded = false; onFonts() }
+                    ToolbarButton(Glyph.CLIPBOARD, theme) { expanded = false; cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
                 }
             }
         }
@@ -303,41 +331,42 @@ private fun PasteBar(
     onQuickSettings: () -> Unit, onFonts: () -> Unit, cb: KeyboardCallbacks,
 ) {
     val pill = RoundedCornerShape(50)
-    Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(48.dp).fillMaxHeight().clickable { cb.onDismissPaste() }, contentAlignment = Alignment.Center) {
-            GlyphIcon(Glyph.BACK, theme.text, size = 24.dp)
-        }
-        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            Row(
-                Modifier.height(38.dp).clip(pill).background(theme.chip())
-                    .border(1.dp, theme.accent.copy(alpha = 0.55f), pill)
-                    .clickable { cb.onPaste() }
-                    .padding(start = 5.dp, end = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (offer.thumb != null) {
-                    Image(
-                        offer.thumb, null,
-                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                        GlyphIcon(if (offer.isImage) Glyph.THEMES else Glyph.CLIPBOARD, theme.text, size = 20.dp)
+    ExpandableBar(theme, fullToolbar, onQuickSettings, onFonts, cb, resetKey = offer.id) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(48.dp).fillMaxHeight().clickable { cb.onDismissPaste() }, contentAlignment = Alignment.Center) {
+                GlyphIcon(Glyph.BACK, theme.text, size = 24.dp)
+            }
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Row(
+                    Modifier.height(38.dp).clip(pill).background(theme.chip())
+                        .border(1.dp, theme.accent.copy(alpha = 0.55f), pill)
+                        .clickable { cb.onPaste() }
+                        .padding(start = 5.dp, end = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (offer.thumb != null) {
+                        Image(
+                            offer.thumb, null,
+                            Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else {
+                        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                            GlyphIcon(if (offer.isImage) Glyph.THEMES else Glyph.CLIPBOARD, theme.text, size = 20.dp)
+                        }
                     }
-                }
-                Spacer(Modifier.width(10.dp))
-                Label("Paste", theme.text, 16.sp, weight = FontWeight.Medium)
-                offer.text?.let { t ->
                     Spacer(Modifier.width(10.dp))
-                    Label(
-                        t.replace('\n', ' ').trim().take(22), theme.hint, 14.sp,
-                        Modifier.width(110.dp), overflow = TextOverflow.Ellipsis,
-                    )
+                    Label("Paste", theme.text, 16.sp, weight = FontWeight.Medium)
+                    offer.text?.let { t ->
+                        Spacer(Modifier.width(8.dp))
+                        Label(
+                            t.replace('\n', ' ').trim().take(22), theme.hint, 14.sp,
+                            Modifier.widthIn(max = 90.dp), overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
-        ToolDock(theme, fullToolbar, 2, onQuickSettings, onFonts, cb) // emoji + settings stay reachable
     }
 }
 
@@ -354,32 +383,27 @@ private fun SuggestionBar(
     // A new word list starts from the left again.
     LaunchedEffect(items) { listState.scrollToItem(0) }
     val divider = theme.hint.copy(alpha = 0.35f)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(BAR_H)) {
-        // Four shortcut buttons on a normal phone, three where the bar is narrow (small phone, one-handed mode).
-        val buttons = if (maxWidth >= 330.dp) 4 else 3
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            ToolDock(theme, fullToolbar, buttons, onQuickSettings, onFonts, cb)
-            Box(Modifier.width(1.dp).height(24.dp).background(divider))
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                val minItemW = maxWidth / items.size.coerceIn(1, 4)
-                LazyRow(state = listState, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    itemsIndexed(items) { i, w ->
-                        Box(
-                            Modifier.fillMaxHeight().widthIn(min = minItemW)
-                                .drawBehind {
-                                    if (i > 0) drawLine(
-                                        divider, Offset(0f, size.height * 0.28f), Offset(0f, size.height * 0.72f), 1.dp.toPx(),
-                                    )
-                                }
-                                .clickable { cb.onSuggestion(w) }
-                                .padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Label(
-                                w, if (i == 0) theme.text else theme.text.copy(alpha = 0.85f), 18.sp, maxLines = 1,
-                                weight = if (i == 0) FontWeight.Medium else FontWeight.Normal,
-                            )
-                        }
+    // One slim toggle on the left; the predictions get all the remaining width.
+    ExpandableBar(theme, fullToolbar, onQuickSettings, onFonts, cb, resetKey = items) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val minItemW = maxWidth / items.size.coerceIn(1, 4)
+            LazyRow(state = listState, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                itemsIndexed(items) { i, w ->
+                    Box(
+                        Modifier.fillMaxHeight().widthIn(min = minItemW)
+                            .drawBehind {
+                                if (i > 0) drawLine(
+                                    divider, Offset(0f, size.height * 0.28f), Offset(0f, size.height * 0.72f), 1.dp.toPx(),
+                                )
+                            }
+                            .clickable { cb.onSuggestion(w) }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Label(
+                            w, if (i == 0) theme.text else theme.text.copy(alpha = 0.85f), 18.sp, maxLines = 1,
+                            weight = if (i == 0) FontWeight.Medium else FontWeight.Normal,
+                        )
                     }
                 }
             }
