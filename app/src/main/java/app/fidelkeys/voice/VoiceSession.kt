@@ -27,7 +27,7 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
             return OnlineRecognizer(assetManager = null, config = OnlineRecognizerConfig(
                 featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
                 modelConfig = OnlineModelConfig(transducer = OnlineTransducerModelConfig(
-                    encoder = path("encoder.onnx"), decoder = path("decoder.onnx"), joiner = path("joiner.onnx")),
+                    encoder = path("encoder_cmvn.onnx"), decoder = path("decoder.onnx"), joiner = path("joiner.onnx")),
                     tokens = path("tokens.txt"), numThreads = 2, modelType = "zipformer2"),
                 enableEndpoint = true
             )).also { recognizer = it; loaded = dir.absolutePath }

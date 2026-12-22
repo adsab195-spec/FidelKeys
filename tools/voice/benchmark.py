@@ -3,14 +3,20 @@ import argparse, json, pathlib, time
 import numpy as np
 import soundfile as sf
 import sherpa_onnx
+import cmvn
 from huggingface_hub import snapshot_download
 p=argparse.ArgumentParser(); p.add_argument('wav'); p.add_argument('--reference',default=''); a=p.parse_args()
-root=pathlib.Path(snapshot_download('abdissa-png/amharic-asr-small',allow_patterns=['zipformer_s_leyu/onnx/*int8*','zipformer_s_leyu/tokenizer.json']))/'zipformer_s_leyu'
+root=pathlib.Path(snapshot_download('abdissa-png/amharic-asr-small',allow_patterns=['zipformer_s_leyu/onnx/*int8*','zipformer_s_leyu/tokenizer.json','*cmvn*']))/'zipformer_s_leyu'
 files={}
 for kind in ('encoder','decoder','joiner'):
     matches=list((root/'onnx').glob(f'*{kind}*int8*.onnx'))
     if len(matches)!=1: raise SystemExit(f'Cannot uniquely identify {kind}: {matches}')
     files[kind]=str(matches[0])
+stats=[x for x in root.parent.rglob('*cmvn*') if x.suffix in ('.pt','.npz','.json')]
+if len(stats)!=1: raise SystemExit(f'Need exactly one CMVN file, found {stats}')
+patched=root/'encoder_cmvn.onnx'
+cmvn.add_to_encoder(files['encoder'],patched,*cmvn.load_stats(stats[0]))
+files['encoder']=str(patched)
 print('Model graph bytes:',sum(pathlib.Path(x).stat().st_size for x in files.values()))
 tok=json.loads((root/'tokenizer.json').read_text()); vocab=tok.get('model',{}).get('vocab')
 if not isinstance(vocab,dict): raise SystemExit('Tokenizer requires custom conversion')

@@ -6,7 +6,7 @@ import java.util.UUID
 import java.util.zip.ZipInputStream
 
 object VoicePack {
-    val names = setOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
+    val names = setOf("encoder_cmvn.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
     fun current(root: File): File? {
         val id = File(root, "voice-active.txt").takeIf { it.isFile }?.readText()?.trim() ?: return null
         if (!id.matches(Regex("voice-[a-f0-9-]+"))) return null

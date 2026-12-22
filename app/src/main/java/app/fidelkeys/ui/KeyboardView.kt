@@ -206,8 +206,9 @@ private fun KeyboardBody(
                     Row(Modifier.fillMaxWidth().height(BAR_H).padding(vertical = 2.dp).clip(RoundedCornerShape(18.dp)).background(theme.text.copy(alpha = 0.08f)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         ToolbarTextButton("×", theme, cb.onVoiceCancel)
                         Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Label(status, theme.text, 12.sp)
-                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+                            val failed = status.startsWith("Voice failed")
+                            Label(status, theme.text, 12.sp, maxLines = if (failed) 2 else 1)
+                            if (!failed) androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(20.dp)) {
                                 val levels = cb.voiceLevels()
                                 val step = size.width / maxOf(1, levels.size)
                                 levels.forEachIndexed { i, v ->

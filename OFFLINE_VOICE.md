@@ -4,7 +4,7 @@ Whisper is removed from the Android build. The candidate is abdissa-png/amharic-
 On a networked PC with Python 3.10–3.12:
 
 ```
-python -m pip install sherpa-onnx==1.12.26 huggingface_hub numpy soundfile
+python -m pip install sherpa-onnx==1.12.26 huggingface_hub numpy soundfile onnx torch
 python tools/voice/prepare_pack.py app/src/offline/assets/amharic-voice.zip
 python tools/voice/benchmark.py sample.wav --reference "ሰላም እንዴት ናችሁ"
 gradle :app:assembleStandardDebug :app:assembleOfflineRelease
