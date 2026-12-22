@@ -296,15 +296,54 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         candidatesStart: Int, candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (voice != null && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
+            val ownComposition = voiceComposing && candidatesEnd >= 0 && newSelStart == candidatesEnd && newSelEnd == candidatesEnd
+            val ownCommit = newSelStart == voiceExpectedEnd && newSelEnd == voiceExpectedEnd
+            if (!ownComposition && !ownCommit) retargetVoice()
+        }
+        voiceSelectionStart = newSelStart
+        voiceSelectionEnd = newSelEnd
         controller.onSelectionChanged()
     }
 
     private var voice: app.fidelkeys.voice.VoiceSession? = null
     private var voiceStatus by mutableStateOf<String?>(null)
     private var voiceComposing = false
+    private var voiceMinimized by mutableStateOf(false)
+    private var voiceSelectionStart = -1
+    private var voiceSelectionEnd = -1
+    private var voiceExpectedEnd = -1
+    private var voiceComposeStart = -1
+    private fun retargetVoice() {
+        if (voice == null) return
+        if (voiceComposing) currentInputConnection?.finishComposingText()
+        voiceComposing = false
+        voiceComposeStart = -1
+        voiceExpectedEnd = -1
+        voice?.retarget()
+    }
+    private fun voiceInsert(text: String, composing: Boolean): Boolean {
+        val ic = currentInputConnection ?: return false
+        val start = if (voiceComposing) voiceComposeStart else minOf(voiceSelectionStart, voiceSelectionEnd)
+        voiceComposeStart = start
+        voiceExpectedEnd = if (start >= 0) start + text.length else -1
+        val ok = if (composing) ic.setComposingText(text, 1) else ic.commitText(text, 1)
+        if (ok && voiceExpectedEnd >= 0) { voiceSelectionStart = voiceExpectedEnd; voiceSelectionEnd = voiceExpectedEnd }
+        return ok
+    }
     private var voiceLevels by mutableStateOf(List(24) { 0f })
+    private fun keepVoiceScreenOn(enabled: Boolean) {
+        val w = window?.window ?: return
+        if (enabled) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    override fun onWindowHidden() {
+        cancelVoice()
+        super.onWindowHidden()
+    }
     private fun cancelVoice() {
-        voice?.cancel(); voice = null; voiceStatus = null; voiceLevels = List(24) { 0f }
+        keepVoiceScreenOn(false)
+        voiceMinimized = false; voice?.cancel(); voice = null; voiceStatus = null; voiceLevels = List(24) { 0f }
         if (voiceComposing) currentInputConnection?.finishComposingText()
         voiceComposing = false
     }
@@ -316,28 +355,32 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             startActivity(Intent(this, app.fidelkeys.voice.VoiceSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
         }
         app.fidelkeys.CrashReport.stage(this, "mic tapped")
+        keepVoiceScreenOn(true)
+        voiceSelectionStart = currentInputEditorInfo?.initialSelStart ?: -1
+        voiceSelectionEnd = currentInputEditorInfo?.initialSelEnd ?: -1
+        currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.let { voiceSelectionStart = it.startOffset + it.selectionStart; voiceSelectionEnd = it.startOffset + it.selectionEnd }
         voiceStatus = "Loading voice model…"
-        voice = app.fidelkeys.voice.VoiceSession(model, { step -> app.fidelkeys.CrashReport.stage(applicationContext, step) }, { value -> voiceLevels = voiceLevels.drop(1) + value }) { status, text ->
+        voice = app.fidelkeys.voice.VoiceSession(model, { step -> app.fidelkeys.CrashReport.stage(applicationContext, step) }, { value -> voiceLevels = value }) { status, text ->
             if (inPasswordField || !isInputViewShown) { cancelVoice() }
             else when (status) {
                 "Partial" -> {
                     if (!text.isNullOrBlank() || voiceComposing) {
-                        voiceComposing = currentInputConnection?.setComposingText(text.orEmpty(), 1) == true
+                        voiceComposing = voiceInsert(app.fidelkeys.core.VoiceFormatting.format(text.orEmpty()), true)
                     }
                     voiceStatus = "Listening… tap to stop"
                 }
                 "Segment", "Done" -> {
                     if (!text.isNullOrBlank()) {
-                        val committed = currentInputConnection?.commitText(text.trim() + if (status == "Segment") " " else "", 1) == true
+                        val committed = voiceInsert(app.fidelkeys.core.VoiceFormatting.format(text, final = true) + if (status == "Segment") " " else "", false)
                         if (!committed) voiceStatus = "Voice failed: text field rejected input"
                     }
                     else if (voiceComposing) currentInputConnection?.finishComposingText()
                     voiceComposing = false
-                    if (status == "Done") { voice = null; if (voiceStatus?.startsWith("Voice failed") != true) voiceStatus = null }
+                    if (status == "Done") { keepVoiceScreenOn(false); voice = null; voiceMinimized = false; if (voiceStatus?.startsWith("Voice failed") != true) voiceStatus = null }
                 }
                 else -> {
                     voiceStatus = status
-                    if (status.startsWith("Voice failed")) { voice = null; if (voiceComposing) currentInputConnection?.finishComposingText(); voiceComposing = false }
+                    if (status.startsWith("Voice failed")) { keepVoiceScreenOn(false); voice = null; voiceMinimized = false; if (voiceComposing) currentInputConnection?.finishComposingText(); voiceComposing = false }
                 }
             }
         }.also { it.start() }
@@ -374,16 +417,18 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             voiceStatus = { voiceStatus },
             voiceLevels = { voiceLevels },
             voiceAllowed = { !inPasswordField && !fieldCodeLike },
-            onKey = { cancelVoice(); controller.onKey(it) },
+            voiceMinimized = { voiceMinimized },
+            onVoiceMinimize = { voiceMinimized = !voiceMinimized },
+            onKey = { retargetVoice(); controller.onKey(it) },
             onSuggestion = { w ->
                 controller.onSuggestionPicked(w)
                 if (EmojiIndex.isEmoji(w)) recordEmoji(w) // an emoji picked from the bar joins the recent list too
             },
-            onVowel = { controller.onVowelPicked(it) },
+            onVowel = { retargetVoice(); controller.onVowelPicked(it) },
             onToggleLabiovelars = { controller.toggleLabiovelars() },
-            onText = { controller.commitText(it) },
+            onText = { retargetVoice(); controller.commitText(it) },
             onEmoji = { e -> controller.commitText(e); recordEmoji(e) },
-            onMoveCursor = { controller.moveCursor(it) },
+            onMoveCursor = { retargetVoice(); controller.moveCursor(it) },
             onOpenApp = { tab ->
                 startActivity(
                     Intent(this, MainActivity::class.java)

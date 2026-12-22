@@ -8,13 +8,15 @@ import android.os.Looper
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
-class VoiceSession(private val model: File, private val step: (String) -> Unit, private val level: (Float) -> Unit, private val update: (String, String?) -> Unit) {
+class VoiceSession(private val model: File, private val step: (String) -> Unit, private val level: (List<Float>) -> Unit, private val update: (String, String?) -> Unit) {
     @Volatile private var recording = true
     @Volatile private var cancelled = false
     private val main = Handler(Looper.getMainLooper())
+    @Volatile private var revision = 0L
+    fun retarget() { revision++ }
     fun stop() { recording = false }
     fun cancel() { cancelled = true; recording = false }
-    private fun emit(status: String, text: String? = null) { main.post { if (!cancelled) update(status, text) } }
+    private fun emit(status: String, text: String? = null, epoch: Long = revision) { main.post { if (!cancelled && (epoch == revision || status == "Done" || status.startsWith("Voice failed"))) update(status, if (epoch == revision) text else null) } }
     companion object {
         private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
         private var recognizer: OnlineRecognizer? = null
@@ -49,8 +51,9 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
                 check(size > 0)
                 val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(size * 2, 32000))
                 recorder = r; check(r.state == AudioRecord.STATE_INITIALIZED)
-                val chunk = ShortArray(1600)
+                val chunk = ShortArray(800)
                 var last = ""
+                var epoch = revision
                 var peak = 0f
                 var samples = 0L
                 var segments = 0
@@ -59,16 +62,23 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
                 while (recording && !cancelled) {
                     val n = r.read(chunk, 0, chunk.size); check(n >= 0)
                     if (n == 0) continue
+                    if (epoch != revision) { rec.reset(stream); last = ""; epoch = revision; continue }
                     val audio = FloatArray(n) { chunk[it] / 32768f }
                     val rms = kotlin.math.sqrt(audio.fold(0f) { sum, v -> sum + v*v } / n)
                     peak = maxOf(peak, rms); samples += n
-                    main.post { if (!cancelled) level((rms * 12f).coerceIn(0f, 1f)) }
+                    val bars = List(24) { i ->
+                        val from = i * n / 24; val to = (i + 1) * n / 24
+                        var energy = 0f
+                        for (j in from until to) energy += audio[j] * audio[j]
+                        (kotlin.math.sqrt(energy / maxOf(1, to - from)) * 12f).coerceIn(0f, 1f)
+                    }
+                    main.post { if (!cancelled) level(bars) }
                     stream.acceptWaveform(audio, sampleRate = 16000)
                     while (!cancelled && rec.isReady(stream)) rec.decode(stream)
                     val text = rec.getResult(stream).text.replace('▁', ' ').trim()
-                    if (text != last) { last = text; step("recognized text, sending to text field"); emit("Partial", text) }
+                    if (text != last) { last = text; step("recognized text, sending to text field"); emit("Partial", text, epoch) }
                     if (rec.isEndpoint(stream) && text.isNotBlank()) {
-                        segments++; emit("Segment", text); rec.reset(stream); last = ""
+                        segments++; emit("Segment", text, epoch); rec.reset(stream); last = ""
                     }
                 }
                 step("stopping")
@@ -79,7 +89,7 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
                     val finalText = rec.getResult(stream).text.replace('▁', ' ').trim().ifBlank { last }
                     android.util.Log.i("FidelVoice", "samples=$samples peakRms=$peak segments=$segments finalChars=${finalText.length}")
                     if (finalText.isBlank() && segments == 0) emit(if (peak < 0.001f) "Voice failed: no microphone audio" else "Voice failed: no speech recognized", "")
-                    else emit("Done", finalText)
+                    else emit("Done", finalText, epoch)
                 }
             } finally { stream.release() }
             step("finished normally")
