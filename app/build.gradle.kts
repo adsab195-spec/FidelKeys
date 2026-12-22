@@ -14,6 +14,8 @@ android {
         val tag = System.getenv("RELEASE_TAG") ?: ""
         val packUrl = if (repo.isNotBlank() && tag.isNotBlank()) "https://github.com/$repo/releases/download/$tag/amharic-voice.zip" else ""
         buildConfigField("String", "VOICE_PACK_URL", "\"$packUrl\"")
+        // Default to modern ARM64 phones; override for other supported ABIs.
+        ndk { abiFilters += (project.findProperty("fidelAbi") as String? ?: "arm64-v8a") }
         minSdk = 26
         targetSdk = 34
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1

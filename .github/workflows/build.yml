@@ -135,6 +135,9 @@ jobs:
           cp app/src/offline/assets/amharic-voice.zip dist/amharic-voice.zip
           ls -l dist
 
+      - name: Verify APK native libraries and report sizes
+        run: python3 tools/voice/check_apks.py dist
+
       - name: Attach to the release
         if: env.RELEASE_TAG != ''
         env:
