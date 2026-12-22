@@ -202,9 +202,9 @@ private fun KeyboardBody(
                 if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, cb)
                 else if (paste != null) PasteBar(paste, theme, cb)
                 else Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
-                if (state.layer == Layer.AMHARIC && cb.voiceAllowed()) {
+                if (cb.voiceAllowed() && cb.voiceStatus() != null) {
                     Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f).fillMaxHeight().clickable { cb.onVoice() }, contentAlignment = Alignment.Center) { Label(cb.voiceStatus() ?: "🎙 Voice", theme.text, 14.sp) }
+                        Box(Modifier.weight(1f).fillMaxHeight().clickable { cb.onVoice() }, contentAlignment = Alignment.Center) { Label(cb.voiceStatus().orEmpty(), theme.text, 14.sp) }
                         if (cb.voiceStatus() != null) ToolbarTextButton("×", theme, cb.onVoiceCancel)
                     }
                 }
@@ -236,8 +236,9 @@ private fun KeyboardBody(
 private fun Toolbar(theme: ResolvedTheme, full: Boolean, onQuickSettings: () -> Unit, onFonts: () -> Unit, cb: KeyboardCallbacks) {
     Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
         ToolbarButton(Glyph.SETTINGS, theme) { onQuickSettings() }
+        if (full) ToolbarButton(Glyph.CLIPBOARD, theme) { cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
+        if (cb.voiceAllowed()) ToolbarButton(Glyph.MIC, theme) { cb.onVoice() }
         if (!full) return@Row
-        ToolbarButton(Glyph.CLIPBOARD, theme) { cb.onKey(KeyAction.ToLayer(Layer.CLIPBOARD)) }
         ToolbarButton(Glyph.EMOJI, theme) { cb.onKey(KeyAction.ToLayer(Layer.EMOJI)) }
         ToolbarTextButton("F", theme, onFonts) // fonts: English styles / Amharic as image
     }

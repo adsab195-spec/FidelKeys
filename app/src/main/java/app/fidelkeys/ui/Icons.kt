@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 
 /** Minimal outline icon set, drawn in code on a 24x24 grid (no icon library / emoji dependency). */
 internal enum class Glyph {
-    SHIFT, SHIFT_LOCK, BACKSPACE, ENTER, SETTINGS, THEMES, CLIPBOARD, EMOJI, ONE_HAND, BACK, CLOSE, DOTS,
+    SHIFT, SHIFT_LOCK, BACKSPACE, ENTER, SETTINGS, THEMES, CLIPBOARD, MIC, EMOJI, ONE_HAND, BACK, CLOSE, DOTS,
 }
 
 @Composable
@@ -82,6 +82,11 @@ private fun DrawScope.drawGlyph(g: Glyph, color: Color, filled: Boolean) {
             drawRoundRect(color, p(9f, 2.8f), Size(6f * u, 4.4f * u), CornerRadius(1.6f * u), style = stroke)
             line(8.5f, 12f, 15.5f, 12f)
             line(8.5f, 16f, 13.5f, 16f)
+        }
+        Glyph.MIC -> {
+            drawRoundRect(color, p(9f, 3f), Size(6f * u, 12f * u), CornerRadius(3f * u), style = stroke)
+            path({ moveTo(5f * u, 11f * u); quadraticBezierTo(5f * u, 19f * u, 12f * u, 19f * u); quadraticBezierTo(19f * u, 19f * u, 19f * u, 11f * u) })
+            line(12f, 19f, 12f, 22f); line(9f, 22f, 15f, 22f)
         }
         Glyph.EMOJI -> {
             drawCircle(color, 9f * u, p(12f, 12f), style = stroke)
