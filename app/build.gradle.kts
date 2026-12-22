@@ -78,7 +78,10 @@ android {
 
 dependencies {
     implementation(project(":core"))
-    implementation("com.xdcobra.sherpa:sherpa-onnx:1.12.24")
+    implementation("com.xdcobra.sherpa:sherpa-onnx:1.12.24") {
+        // This AAR already bundles libonnxruntime.so; avoid the duplicate transitive runtime.
+        exclude(group = "com.xdcobra.sherpa", module = "onnxruntime")
+    }
 
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.ui:ui")
