@@ -10,3 +10,5 @@ captures/
 *.keystore
 !signing/fidelkeys.jks
 .DS_Store
+
+app/src/offline/assets/*.bin

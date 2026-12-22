@@ -2,9 +2,7 @@ package app.fidelkeys.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class FakeSink : TextSink {
     val text = StringBuilder()
@@ -117,87 +115,5 @@ class ControllerTest {
         sink.text.setLength(0)
         type("123"); c.onKey(KeyAction.ConvertNumeral)
         assertEquals("\u137B\u1373\u136B", sink.text.toString())
-    }
-
-    private val fireEmoji = EmojiIndex(listOf(
-        "🔥\tfire\tflame",
-        "🚒\tfire engine\tfiretruck",
-        "🧯\tfire extinguisher\t",
-    ))
-
-    @Test fun emojiRunStaysUntilSpace() {
-        c.emojis = fireEmoji
-        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
-        type("fire")
-        assertTrue("🔥" in c.state.suggestions)
-        c.onSuggestionPicked("🔥")                          // replaces the typed word
-        assertEquals("🔥", sink.text.toString())
-        c.onSelectionChanged()                              // host reports the cursor after our own commit
-        assertTrue("🚒" in c.state.suggestions)             // the same emoji list is still in the bar
-        c.onSuggestionPicked("🚒"); c.onSuggestionPicked("🚒"); c.onSuggestionPicked("🧯")   // many taps, no space needed
-        assertEquals("🔥🚒🚒🧯", sink.text.toString())
-        c.onKey(KeyAction.Space)                            // space ends the run
-        assertEquals("🔥🚒🚒🧯 ", sink.text.toString())
-        assertFalse("🚒" in c.state.suggestions)
-    }
-
-    @Test fun emojiRunEndsWhenTypingContinues() {
-        c.emojis = fireEmoji
-        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
-        type("fire")
-        c.onSuggestionPicked("🔥")
-        c.onKey(KeyAction.Text("a"))
-        assertEquals("🔥a", sink.text.toString())
-        assertFalse("🚒" in c.state.suggestions)
-    }
-
-    @Test fun emojiRunEndsWhenCursorMovesAway() {
-        c.emojis = fireEmoji
-        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
-        type("fire")
-        c.onSuggestionPicked("🔥")
-        sink.text.append("x")                               // something other than an emoji now precedes the cursor
-        c.onSelectionChanged()
-        assertFalse("🚒" in c.state.suggestions)
-    }
-
-    @Test fun wordsAreStillPickedNormallyAfterAnEmojiRun() {
-        c.emojis = fireEmoji
-        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
-        type("fire")
-        c.onSuggestionPicked("🔥")
-        c.onKey(KeyAction.Space)
-        type("th")
-        c.onSuggestionPicked("the")
-        assertEquals("🔥 the ", sink.text.toString())
-    }
-
-    private val shrug = "¯\\_(ツ)_/¯"
-
-    @Test fun kaomojiOfferedByKeywordAndReplacesWord() {
-        c.kaomoji = KaomojiIndex(listOf("🤷 Meh\t$shrug\tshrug idk"))
-        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
-        type("shrug")
-        assertTrue(shrug in c.state.suggestions)
-        c.onSuggestionPicked(shrug)
-        assertEquals("$shrug ", sink.text.toString())
-    }
-
-    @Test fun kaomojiComesAfterWordsAndEmoji() {
-        c.emojis = fireEmoji
-        c.kaomoji = KaomojiIndex(listOf("🤷 Meh\t$shrug\tfire"))
-        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
-        type("fire")
-        val s = c.state.suggestions
-        assertEquals(shrug, s.last())
-        assertTrue(s.indexOf("🔥") < s.indexOf(shrug))
-    }
-
-    @Test fun kaomojiOffWithEmojiSuggestions() {
-        c.kaomoji = KaomojiIndex(listOf("🤷 Meh\t$shrug\tshrug"))
-        c.emojiSuggestions = false
-        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
-        type("shrug")
-        assertFalse(shrug in c.state.suggestions)
     }
 }

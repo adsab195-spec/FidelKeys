@@ -7,6 +7,8 @@ plugins {
 android {
     namespace = "app.fidelkeys"
     compileSdk = 34
+    ndkVersion = "27.2.12479018"
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
 
     defaultConfig {
         applicationId = "app.fidelkeys"
@@ -39,6 +41,13 @@ android {
             }
         }
     }
+
+    flavorDimensions += "voicePack"
+    productFlavors {
+        create("standard") { dimension = "voicePack" }
+        create("offline") { dimension = "voicePack" }
+    }
+    androidResources { noCompress += "bin" }
 
     buildTypes {
         debug {
@@ -79,4 +88,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel:2.8.6")
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
+}
+
+tasks.matching { it.name == "preOfflineDebugBuild" || it.name == "preOfflineReleaseBuild" }.configureEach {
+    doFirst {
+        require(file("src/offline/assets/ggml-small-q5_1.bin").length() > 100_000_000) {
+            "Missing bundled model: see OFFLINE_VOICE.md"
+        }
+    }
 }

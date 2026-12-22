@@ -183,7 +183,6 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             it.onPhoneticLearned = { sp.edit().putStringSet("m", it.phoneticMemory.map { (k, v) -> "$k\t$v" }.toSet()).apply() }
             it.onStateChanged = { s -> keyboardState = s }
             it.emojis = Engine.emojiIndex(this)
-            it.kaomoji = Engine.kaomojiIndex(this)
         }
         keyboardState = controller.state
         recents += (prefs.getString("recents", "") ?: "").split(" ").filter { it.isNotEmpty() }
@@ -212,6 +211,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        cancelVoice()
         PanelState.token++ // always show the keys, not a panel that was left open
         super.onStartInputView(info, restarting)
         val s = SettingsStore.settings
@@ -297,12 +297,38 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         controller.onSelectionChanged()
     }
 
+    private var voice: app.fidelkeys.voice.VoiceSession? = null
+    private var voiceStatus by mutableStateOf<String?>(null)
+    private fun cancelVoice() { voice?.cancel(); voice = null; voiceStatus = null }
+    private fun toggleVoice() {
+        if (inPasswordField || fieldCodeLike) return
+        if (voice != null) { voice?.stop(); voiceStatus = "Processing…"; return }
+        val model = java.io.File(filesDir, "voice-model.bin")
+        if (!model.exists() || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startActivity(Intent(this, app.fidelkeys.voice.VoiceSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        voiceStatus = "Listening… tap to stop"
+        voice = app.fidelkeys.voice.VoiceSession(model) { status, text ->
+            voiceStatus = status
+            if (status != "Processing…") {
+                voice = null
+                if (!text.isNullOrBlank() && !inPasswordField && isInputViewShown) { controller.commitText(text); voiceStatus = null }
+            }
+        }.also { it.start() }
+    }
+    override fun onFinishInputView(finishingInput: Boolean) {
+        cancelVoice()
+        super.onFinishInputView(finishingInput)
+    }
     override fun onFinishInput() {
+        cancelVoice()
         super.onFinishInput()
         Engine.predictor(this).flush()
     }
 
     override fun onDestroy() {
+        cancelVoice()
         styleHandler.removeCallbacks(styleReset)
         clipManager.removePrimaryClipChangedListener(clipListener)
         Engine.predictor(this).flush()
@@ -317,7 +343,11 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     private val callbacks by lazy {
         KeyboardCallbacks(
-            onKey = { controller.onKey(it) },
+            onVoice = { toggleVoice() },
+            onVoiceCancel = { cancelVoice() },
+            voiceStatus = { voiceStatus },
+            voiceAllowed = { !inPasswordField && !fieldCodeLike },
+            onKey = { cancelVoice(); controller.onKey(it) },
             onSuggestion = { w ->
                 controller.onSuggestionPicked(w)
                 if (EmojiIndex.isEmoji(w)) recordEmoji(w) // an emoji picked from the bar joins the recent list too

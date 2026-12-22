@@ -116,16 +116,23 @@ jobs:
             echo "KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
           fi
 
-      - name: Build debug + release APKs
+      - name: Fetch bundled voice model
         run: |
-          gradle :app:assembleDebug :app:assembleRelease --no-daemon \
+          mkdir -p app/src/offline/assets
+          curl --fail --location --retry 3 -o app/src/offline/assets/ggml-small-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
+          test $(stat -c%s app/src/offline/assets/ggml-small-q5_1.bin) -gt 100000000
+
+      - name: Build both editions
+        run: |
+          gradle :app:assembleStandardDebug :app:assembleStandardRelease :app:assembleOfflineRelease --no-daemon \
             -PversionName=${{ steps.ver.outputs.version }} -PversionCode=${{ steps.ver.outputs.code }}
 
       - name: Name the APKs
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk     "dist/FidelKeys-${{ steps.ver.outputs.version }}-debug.apk"
-          cp app/build/outputs/apk/release/app-release.apk "dist/FidelKeys-${{ steps.ver.outputs.version }}-release.apk"
+          cp app/build/outputs/apk/standard/debug/app-standard-debug.apk     "dist/FidelKeys-${{ steps.ver.outputs.version }}-debug.apk"
+          cp app/build/outputs/apk/standard/release/app-standard-release.apk "dist/FidelKeys-${{ steps.ver.outputs.version }}-standard.apk"
+          cp app/build/outputs/apk/offline/release/app-offline-release.apk "dist/FidelKeys-${{ steps.ver.outputs.version }}-full-offline.apk"
           ls -l dist
 
       - name: Attach to the release
