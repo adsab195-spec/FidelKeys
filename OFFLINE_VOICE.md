@@ -1,12 +1,17 @@
-# Offline voice typing (Android prototype)
-Build with Android SDK 34, NDK 27.2.12479018, CMake 3.22.1, Git and Gradle. CMake fetches whisper.cpp v1.7.6 at build time. Runtime recognition does not require internet. No model is bundled.
+# FidelKeys Voice AI — experimental streaming Android integration
+Whisper is removed from the Android build. The candidate is abdissa-png/amharic-asr-small, INT8 Zipformer transducer. Its custom export is NOT yet verified to be compatible with sherpa-onnx; do not publish until the gate and real speech tests pass.
 
-1. Obtain a multilingual whisper.cpp GGML model (not an English-only model), e.g. ggml-small.bin or ggml-small-q5_1.bin from https://huggingface.co/ggerganov/whisper.cpp/tree/main . Verify the model license before redistribution. An Amharic fine-tuned Whisper checkpoint requires compatible GGML conversion before import.
-2. Open the Amharic keyboard and tap Voice. Grant microphone permission and import the model through the setup screen.
-3. Return to the keyboard, tap Voice, speak, then tap again to stop. The recording is capped at 30 seconds. Recognition inserts text directly. Cancel with ×.
-4. Test in airplane mode, including cancellation, password fields, editor switches, denied permissions, corrupt models, low-memory devices and several Amharic accents.
+On a networked PC with Python 3.10–3.12:
 
-This is an unbuilt prototype: no Android SDK/device available in the editing environment. Model accuracy and memory usage are not measured. No iOS integration, streaming, VAD, automatic model download or dictionary rescoring is implemented. The model loads on each recognition request and is freed afterward. The keyboard does not run inference during ordinary typing. No recorded audio is saved to disk.
+```
+python -m pip install sherpa-onnx==1.12.24 huggingface_hub numpy soundfile
+python tools/voice/prepare_pack.py app/src/offline/assets/amharic-voice.zip
+python tools/voice/benchmark.py sample.wav --reference "ሰላም እንዴት ናችሁ"
+gradle :app:assembleStandardDebug :app:assembleOfflineRelease
+```
 
-## Android editions
-GitHub Actions fetches the multilingual model and builds Standard and Full Offline release APKs with the same application ID and signing configuration. Standard downloads the model from Hugging Face on request; Full Offline extracts its packaged model on first voice setup without networking. Both retain manual import. The extracted model requires additional storage. For a local offline build, place ggml-small-q5_1.bin in app/src/offline/assets/ and run gradle :app:assembleOfflineRelease. Standard: gradle :app:assembleStandardRelease. Model download currently checks length, not a pinned SHA-256; no pause/resume or cancellation. No device testing performed.
+If the gate fails, the model needs a compatible re-export or custom feature frontend; do not bypass it. Silence smoke test only checks graph execution, not recognition quality. Test 16 kHz Amharic speech, measure real-time factor, partial latency, memory and WER on device. The actual pack size is printed by the script. No model weights included in this source archive.
+
+Standard: import the generated ZIP, or download it from the same GitHub release when built by release CI. Offline: bundled pack installs when setup opens. Both need microphone permission. Voice uses composing text for partial hypotheses and commits finalized segments. Existing Whisper files are ignored and may be removed by clearing app storage (which also deletes settings); no automatic destructive migration. iOS keyboard unchanged because third-party keyboards cannot directly access the microphone.
+
+Dependency: sherpa-onnx 1.12.24 via XDcobra Maven distribution. Verify native ABI and dependency packaging on target devices. Model card lists Apache-2.0; verify upstream dataset obligations before distribution. No Android build or real model inference was performed in the editing environment.

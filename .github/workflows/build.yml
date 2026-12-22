@@ -116,11 +116,10 @@ jobs:
             echo "KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
           fi
 
-      - name: Fetch bundled voice model
+      - name: Prepare and validate streaming voice model
         run: |
-          mkdir -p app/src/offline/assets
-          curl --fail --location --retry 3 -o app/src/offline/assets/ggml-small-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
-          test $(stat -c%s app/src/offline/assets/ggml-small-q5_1.bin) -gt 100000000
+          python3 -m pip install sherpa-onnx==1.12.24 huggingface_hub numpy
+          python3 tools/voice/prepare_pack.py app/src/offline/assets/amharic-voice.zip
 
       - name: Build both editions
         run: |
@@ -133,6 +132,7 @@ jobs:
           cp app/build/outputs/apk/standard/debug/app-standard-debug.apk     "dist/FidelKeys-${{ steps.ver.outputs.version }}-debug.apk"
           cp app/build/outputs/apk/standard/release/app-standard-release.apk "dist/FidelKeys-${{ steps.ver.outputs.version }}-standard.apk"
           cp app/build/outputs/apk/offline/release/app-offline-release.apk "dist/FidelKeys-${{ steps.ver.outputs.version }}-full-offline.apk"
+          cp app/src/offline/assets/amharic-voice.zip dist/amharic-voice.zip
           ls -l dist
 
       - name: Attach to the release
@@ -140,7 +140,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$RELEASE_TAG" dist/*.apk --clobber --repo "${{ github.repository }}"
+          gh release upload "$RELEASE_TAG" dist/*.apk dist/amharic-voice.zip --clobber --repo "${{ github.repository }}"
 
       - name: Upload temporary artifact (no release tag given)
         if: env.RELEASE_TAG == ''

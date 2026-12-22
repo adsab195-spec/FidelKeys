@@ -299,21 +299,39 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     private var voice: app.fidelkeys.voice.VoiceSession? = null
     private var voiceStatus by mutableStateOf<String?>(null)
-    private fun cancelVoice() { voice?.cancel(); voice = null; voiceStatus = null }
+    private var voiceComposing = false
+    private fun cancelVoice() {
+        voice?.cancel(); voice = null; voiceStatus = null
+        if (voiceComposing) currentInputConnection?.finishComposingText()
+        voiceComposing = false
+    }
     private fun toggleVoice() {
         if (inPasswordField || fieldCodeLike) return
         if (voice != null) { voice?.stop(); voiceStatus = "Processing…"; return }
-        val model = java.io.File(filesDir, "voice-model.bin")
-        if (!model.exists() || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            startActivity(Intent(this, app.fidelkeys.voice.VoiceSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
+        val model = app.fidelkeys.voice.VoicePack.current(filesDir)
+        if (model == null || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startActivity(Intent(this, app.fidelkeys.voice.VoiceSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
         }
-        voiceStatus = "Listening… tap to stop"
+        voiceStatus = "Loading voice model…"
         voice = app.fidelkeys.voice.VoiceSession(model) { status, text ->
-            voiceStatus = status
-            if (status != "Processing…") {
-                voice = null
-                if (!text.isNullOrBlank() && !inPasswordField && isInputViewShown) { controller.commitText(text); voiceStatus = null }
+            if (inPasswordField || !isInputViewShown) { cancelVoice() }
+            else when (status) {
+                "Partial" -> {
+                    if (!text.isNullOrBlank() || voiceComposing) {
+                        voiceComposing = currentInputConnection?.setComposingText(text.orEmpty(), 1) == true
+                    }
+                    voiceStatus = "Listening… tap to stop"
+                }
+                "Segment", "Done" -> {
+                    if (!text.isNullOrBlank()) controller.commitText(text.trim() + if (status == "Segment") " " else "")
+                    else if (voiceComposing) currentInputConnection?.finishComposingText()
+                    voiceComposing = false
+                    if (status == "Done") { voice = null; voiceStatus = null }
+                }
+                else -> {
+                    voiceStatus = status
+                    if (status.startsWith("Voice failed")) { voice = null; if (voiceComposing) currentInputConnection?.finishComposingText(); voiceComposing = false }
+                }
             }
         }.also { it.start() }
     }
@@ -328,6 +346,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     }
 
     override fun onDestroy() {
+        app.fidelkeys.voice.VoiceSession.releaseModel()
         cancelVoice()
         styleHandler.removeCallbacks(styleReset)
         clipManager.removePrimaryClipChangedListener(clipListener)

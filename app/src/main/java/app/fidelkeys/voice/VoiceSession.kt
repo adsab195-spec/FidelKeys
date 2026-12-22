@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
 class VoiceSession(private val model: File, private val update: (String, String?) -> Unit) {
@@ -12,34 +13,61 @@ class VoiceSession(private val model: File, private val update: (String, String?
     @Volatile private var cancelled = false
     private val main = Handler(Looper.getMainLooper())
     fun stop() { recording = false }
-    fun cancel() { cancelled = true; recording = false; runCatching { NativeVoice.cancel() } }
-    companion object { private val executor = java.util.concurrent.Executors.newSingleThreadExecutor() }
+    fun cancel() { cancelled = true; recording = false }
+    private fun emit(status: String, text: String? = null) { main.post { if (!cancelled) update(status, text) } }
+    companion object {
+        private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        private var recognizer: OnlineRecognizer? = null
+        private var loaded: String? = null
+        fun releaseModel() { executor.execute { recognizer?.release(); recognizer = null; loaded = null } }
+        private fun load(dir: File): OnlineRecognizer {
+            if (loaded == dir.absolutePath) recognizer?.let { return it }
+            recognizer?.release(); recognizer = null; loaded = null
+            fun path(name: String) = File(dir, name).absolutePath
+            return OnlineRecognizer(assetManager = null, config = OnlineRecognizerConfig(
+                featConfig = FeatureConfig(sampleRate = 16000, featureDim = 80),
+                modelConfig = OnlineModelConfig(transducer = OnlineTransducerModelConfig(
+                    encoder = path("encoder.onnx"), decoder = path("decoder.onnx"), joiner = path("joiner.onnx")),
+                    tokens = path("tokens.txt"), numThreads = 2, modelType = "zipformer2"),
+                enableEndpoint = true
+            )).also { recognizer = it; loaded = dir.absolutePath }
+        }
+    }
     fun start() { executor.execute {
         if (cancelled) return@execute
         var recorder: AudioRecord? = null
         try {
-            NativeVoice.reset()
-            val size = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            check(size > 0)
-            val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,maxOf(size,4096))
-            recorder = r
-            check(r.state == AudioRecord.STATE_INITIALIZED)
-            val samples = FloatArray(16000 * 30)
-            val chunk = ShortArray(1024)
-            var count = 0
-            r.startRecording()
-            while (recording && count < samples.size) {
-                val n = r.read(chunk,0,minOf(chunk.size,samples.size-count))
-                check(n >= 0)
-                for (i in 0 until n) samples[count++] = chunk[i] / 32768f
-            }
-            r.stop(); r.release(); recorder = null
-            if (!cancelled) {
-                main.post { if (!cancelled) update("Processing…",null) }
-                val text = if (count >= 4000) NativeVoice.decode(model.absolutePath,samples.copyOf(count))?.toString(Charsets.UTF_8)?.trim() else ""
-                main.post { if (!cancelled) update(if (text.isNullOrBlank()) "No speech recognized" else "Done",text) }
-            }
-        } catch (e: Throwable) { main.post { if (!cancelled) update("Voice failed: ${e.message ?: "model or microphone error"}", "") } }
+            emit("Loading voice model…")
+            val rec = load(model)
+            val stream = rec.createStream()
+            try {
+                if (!recording) { emit("Done", ""); return@execute }
+                val size = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                check(size > 0)
+                val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(size * 2, 32000))
+                recorder = r; check(r.state == AudioRecord.STATE_INITIALIZED)
+                val chunk = ShortArray(1600)
+                var last = ""
+                r.startRecording(); emit("Listening… tap to stop")
+                while (recording && !cancelled) {
+                    val n = r.read(chunk, 0, chunk.size); check(n >= 0)
+                    if (n == 0) continue
+                    stream.acceptWaveform(FloatArray(n) { chunk[it] / 32768f }, sampleRate = 16000)
+                    while (!cancelled && rec.isReady(stream)) rec.decode(stream)
+                    val text = rec.getResult(stream).text.trim()
+                    if (text != last) { last = text; emit("Partial", text) }
+                    if (rec.isEndpoint(stream) && text.isNotBlank()) {
+                        emit("Segment", text); rec.reset(stream); last = ""
+                    }
+                }
+                if (!cancelled) {
+                    stream.acceptWaveform(FloatArray(8000), sampleRate = 16000)
+                    stream.inputFinished()
+                    while (rec.isReady(stream) && !cancelled) rec.decode(stream)
+                    emit("Done", rec.getResult(stream).text.trim())
+                }
+            } finally { stream.release() }
+        } catch (e: Throwable) { emit("Voice failed: ${e.message ?: "model or microphone error"}", "") }
         finally { recorder?.let { runCatching { it.stop() }; it.release() } }
     } }
 }

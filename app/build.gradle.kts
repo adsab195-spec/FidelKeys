@@ -7,11 +7,13 @@ plugins {
 android {
     namespace = "app.fidelkeys"
     compileSdk = 34
-    ndkVersion = "27.2.12479018"
-    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
 
     defaultConfig {
         applicationId = "app.fidelkeys"
+        val repo = System.getenv("GITHUB_REPOSITORY") ?: ""
+        val tag = System.getenv("RELEASE_TAG") ?: ""
+        val packUrl = if (repo.isNotBlank() && tag.isNotBlank()) "https://github.com/$repo/releases/download/$tag/amharic-voice.zip" else ""
+        buildConfigField("String", "VOICE_PACK_URL", "\"$packUrl\"")
         minSdk = 26
         targetSdk = 34
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
@@ -47,7 +49,7 @@ android {
         create("standard") { dimension = "voicePack" }
         create("offline") { dimension = "voicePack" }
     }
-    androidResources { noCompress += "bin" }
+    androidResources { noCompress += "zip" }
 
     buildTypes {
         debug {
@@ -70,12 +72,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 
 dependencies {
     implementation(project(":core"))
+    implementation("com.xdcobra.sherpa:sherpa-onnx:1.12.24")
 
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.ui:ui")
@@ -92,7 +95,7 @@ dependencies {
 
 tasks.matching { it.name == "preOfflineDebugBuild" || it.name == "preOfflineReleaseBuild" }.configureEach {
     doFirst {
-        require(file("src/offline/assets/ggml-small-q5_1.bin").length() > 100_000_000) {
+        require(file("src/offline/assets/amharic-voice.zip").length() > 1_000_000) {
             "Missing bundled model: see OFFLINE_VOICE.md"
         }
     }

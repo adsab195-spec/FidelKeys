@@ -10,6 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven { url = uri("https://xdcobra.github.io/maven/"); content { includeGroup("com.xdcobra.sherpa") } }
     }
 }
 rootProject.name = "FidelKeys"
