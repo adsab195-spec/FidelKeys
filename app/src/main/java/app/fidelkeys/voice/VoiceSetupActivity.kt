@@ -25,6 +25,7 @@ class VoiceSetupActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Thread { app.fidelkeys.voice.LegacyVoiceCleanup.run(applicationContext) }.start()
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32,32,32,32) }
         status = TextView(this)
         layout.addView(TextView(this).apply { text = "FidelKeys Voice AI — offline streaming Amharic\nImport an amharic-voice.zip model pack. Whisper .bin files are no longer used." })

@@ -26,6 +26,12 @@
 
         <activity android:name=".voice.VoiceSetupActivity" android:exported="false" />
 
+        <receiver android:name=".voice.VoiceUpgradeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".ime.FidelImeService"
             android:exported="true"

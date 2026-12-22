@@ -4,7 +4,7 @@ Whisper is removed from the Android build. The candidate is abdissa-png/amharic-
 On a networked PC with Python 3.10–3.12:
 
 ```
-python -m pip install sherpa-onnx==1.12.24 huggingface_hub numpy soundfile
+python -m pip install sherpa-onnx==1.12.26 huggingface_hub numpy soundfile
 python tools/voice/prepare_pack.py app/src/offline/assets/amharic-voice.zip
 python tools/voice/benchmark.py sample.wav --reference "ሰላም እንዴት ናችሁ"
 gradle :app:assembleStandardDebug :app:assembleOfflineRelease
@@ -12,6 +12,6 @@ gradle :app:assembleStandardDebug :app:assembleOfflineRelease
 
 If the gate fails, the model needs a compatible re-export or custom feature frontend; do not bypass it. Silence smoke test only checks graph execution, not recognition quality. Test 16 kHz Amharic speech, measure real-time factor, partial latency, memory and WER on device. The actual pack size is printed by the script. No model weights included in this source archive.
 
-Standard: import the generated ZIP, or download it from the same GitHub release when built by release CI. Offline: bundled pack installs when setup opens. Both need microphone permission. Voice uses composing text for partial hypotheses and commits finalized segments. Existing Whisper files are ignored and may be removed by clearing app storage (which also deletes settings); no automatic destructive migration. iOS keyboard unchanged because third-party keyboards cannot directly access the microphone.
+Standard: import the generated ZIP, or download it from the same GitHub release when built by release CI. Offline: bundled pack installs when setup opens. Both need microphone permission. Voice uses composing text for partial hypotheses and commits finalized segments. On APK update and app/keyboard startup, legacy ggml-*.bin model files (including .part and .tmp variants) are automatically removed from app-owned storage. Shared Downloads and settings are untouched. Previous streaming pack directories are removed after a replacement pack is successfully activated. Python validation uses 1.12.26; Android Maven dependency remains 1.12.24. iOS keyboard unchanged because third-party keyboards cannot directly access the microphone.
 
 Dependency: sherpa-onnx 1.12.24 via XDcobra Maven distribution. Verify native ABI and dependency packaging on target devices. Model card lists Apache-2.0; verify upstream dataset obligations before distribution. No Android build or real model inference was performed in the editing environment.

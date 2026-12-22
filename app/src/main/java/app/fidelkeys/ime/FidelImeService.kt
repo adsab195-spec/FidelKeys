@@ -168,6 +168,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     override fun onCreate() {
         super.onCreate()
+        Thread { app.fidelkeys.voice.LegacyVoiceCleanup.run(applicationContext) }.start()
         savedStateController.performAttach()
         savedStateController.performRestore(null)
         registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)

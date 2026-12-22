@@ -118,7 +118,7 @@ jobs:
 
       - name: Prepare and validate streaming voice model
         run: |
-          python3 -m pip install sherpa-onnx==1.12.24 huggingface_hub numpy
+          python3 -m pip install sherpa-onnx==1.12.26 huggingface_hub numpy
           python3 tools/voice/prepare_pack.py app/src/offline/assets/amharic-voice.zip
 
       - name: Build both editions

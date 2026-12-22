@@ -12,6 +12,7 @@ object VoicePack {
         if (!id.matches(Regex("voice-[a-f0-9-]+"))) return null
         return File(root, id).takeIf { dir -> names.all { File(dir, it).length() > 0 } }
     }
+    @Synchronized
     fun install(root: File, input: InputStream) {
         val dir = File(root, "voice-${UUID.randomUUID()}"); check(dir.mkdir())
         try {
@@ -30,6 +31,7 @@ object VoicePack {
             val marker = android.util.AtomicFile(File(root,"voice-active.txt")); val out = marker.startWrite()
             try { out.write(dir.name.toByteArray()); marker.finishWrite(out) } catch (e: Throwable) { marker.failWrite(out); throw e }
             VoiceSession.releaseModel()
+            root.listFiles()?.filter { it != dir && it.isDirectory && it.name.matches(Regex("voice-[a-f0-9-]+")) }?.forEach { it.deleteRecursively() }
         } catch (e: Throwable) { dir.deleteRecursively(); throw e }
     }
 }
