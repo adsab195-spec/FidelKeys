@@ -8,7 +8,7 @@ import android.os.Looper
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
-class VoiceSession(private val model: File, private val update: (String, String?) -> Unit) {
+class VoiceSession(private val model: File, private val level: (Float) -> Unit, private val update: (String, String?) -> Unit) {
     @Volatile private var recording = true
     @Volatile private var cancelled = false
     private val main = Handler(Looper.getMainLooper())
@@ -48,23 +48,33 @@ class VoiceSession(private val model: File, private val update: (String, String?
                 recorder = r; check(r.state == AudioRecord.STATE_INITIALIZED)
                 val chunk = ShortArray(1600)
                 var last = ""
-                r.startRecording(); emit("Listening… tap to stop")
+                var peak = 0f
+                var samples = 0L
+                var segments = 0
+                r.startRecording(); check(r.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start" }; emit("Listening… tap to stop")
                 while (recording && !cancelled) {
                     val n = r.read(chunk, 0, chunk.size); check(n >= 0)
                     if (n == 0) continue
-                    stream.acceptWaveform(FloatArray(n) { chunk[it] / 32768f }, sampleRate = 16000)
+                    val audio = FloatArray(n) { chunk[it] / 32768f }
+                    val rms = kotlin.math.sqrt(audio.fold(0f) { sum, v -> sum + v*v } / n)
+                    peak = maxOf(peak, rms); samples += n
+                    main.post { if (!cancelled) level((rms * 12f).coerceIn(0f, 1f)) }
+                    stream.acceptWaveform(audio, sampleRate = 16000)
                     while (!cancelled && rec.isReady(stream)) rec.decode(stream)
                     val text = rec.getResult(stream).text.replace('▁', ' ').trim()
                     if (text != last) { last = text; emit("Partial", text) }
                     if (rec.isEndpoint(stream) && text.isNotBlank()) {
-                        emit("Segment", text); rec.reset(stream); last = ""
+                        segments++; emit("Segment", text); rec.reset(stream); last = ""
                     }
                 }
                 if (!cancelled) {
                     stream.acceptWaveform(FloatArray(8000), sampleRate = 16000)
                     stream.inputFinished()
                     while (rec.isReady(stream) && !cancelled) rec.decode(stream)
-                    emit("Done", rec.getResult(stream).text.replace('▁', ' ').trim())
+                    val finalText = rec.getResult(stream).text.replace('▁', ' ').trim().ifBlank { last }
+                    android.util.Log.i("FidelVoice", "samples=$samples peakRms=$peak segments=$segments finalChars=${finalText.length}")
+                    if (finalText.isBlank() && segments == 0) emit(if (peak < 0.001f) "Voice failed: no microphone audio" else "Voice failed: no speech recognized", "")
+                    else emit("Done", finalText)
                 }
             } finally { stream.release() }
         } catch (e: Throwable) { emit("Voice failed: ${e.message ?: "model or microphone error"}", "") }

@@ -301,8 +301,9 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     private var voice: app.fidelkeys.voice.VoiceSession? = null
     private var voiceStatus by mutableStateOf<String?>(null)
     private var voiceComposing = false
+    private var voiceLevels by mutableStateOf(List(24) { 0f })
     private fun cancelVoice() {
-        voice?.cancel(); voice = null; voiceStatus = null
+        voice?.cancel(); voice = null; voiceStatus = null; voiceLevels = List(24) { 0f }
         if (voiceComposing) currentInputConnection?.finishComposingText()
         voiceComposing = false
     }
@@ -314,7 +315,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             startActivity(Intent(this, app.fidelkeys.voice.VoiceSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
         }
         voiceStatus = "Loading voice model…"
-        voice = app.fidelkeys.voice.VoiceSession(model) { status, text ->
+        voice = app.fidelkeys.voice.VoiceSession(model, { value -> voiceLevels = voiceLevels.drop(1) + value }) { status, text ->
             if (inPasswordField || !isInputViewShown) { cancelVoice() }
             else when (status) {
                 "Partial" -> {
@@ -324,10 +325,13 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
                     voiceStatus = "Listening… tap to stop"
                 }
                 "Segment", "Done" -> {
-                    if (!text.isNullOrBlank()) controller.commitText(text.trim() + if (status == "Segment") " " else "")
+                    if (!text.isNullOrBlank()) {
+                        val committed = currentInputConnection?.commitText(text.trim() + if (status == "Segment") " " else "", 1) == true
+                        if (!committed) voiceStatus = "Voice failed: text field rejected input"
+                    }
                     else if (voiceComposing) currentInputConnection?.finishComposingText()
                     voiceComposing = false
-                    if (status == "Done") { voice = null; voiceStatus = null }
+                    if (status == "Done") { voice = null; if (voiceStatus?.startsWith("Voice failed") != true) voiceStatus = null }
                 }
                 else -> {
                     voiceStatus = status
@@ -366,6 +370,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             onVoice = { toggleVoice() },
             onVoiceCancel = { cancelVoice() },
             voiceStatus = { voiceStatus },
+            voiceLevels = { voiceLevels },
             voiceAllowed = { !inPasswordField && !fieldCodeLike },
             onKey = { cancelVoice(); controller.onKey(it) },
             onSuggestion = { w ->

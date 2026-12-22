@@ -108,6 +108,7 @@ class KeyboardCallbacks(
     val onVoice: () -> Unit = {},
     val onVoiceCancel: () -> Unit = {},
     val voiceStatus: () -> String? = { null },
+    val voiceLevels: () -> List<Float> = { emptyList() },
     val voiceAllowed: () -> Boolean = { false },
 )
 
@@ -203,9 +204,21 @@ private fun KeyboardBody(
                 else if (paste != null) PasteBar(paste, theme, cb)
                 else Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
                 if (cb.voiceAllowed() && cb.voiceStatus() != null) {
-                    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f).fillMaxHeight().clickable { cb.onVoice() }, contentAlignment = Alignment.Center) { Label(cb.voiceStatus().orEmpty(), theme.text, 14.sp) }
-                        if (cb.voiceStatus() != null) ToolbarTextButton("×", theme, cb.onVoiceCancel)
+                    val status = cb.voiceStatus().orEmpty()
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(theme.text.copy(alpha = 0.08f)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ToolbarTextButton("×", theme, cb.onVoiceCancel)
+                        Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Label(status, theme.text, 12.sp)
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+                                val levels = cb.voiceLevels()
+                                val step = size.width / maxOf(1, levels.size)
+                                levels.forEachIndexed { i, v ->
+                                    val h = (0.12f + 0.88f * v) * size.height
+                                    drawLine(theme.text.copy(alpha = 0.85f), Offset((i + 0.5f)*step, (size.height-h)/2), Offset((i+0.5f)*step, (size.height+h)/2), strokeWidth = step*0.48f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                }
+                            }
+                        }
+                        ToolbarTextButton(if (status.startsWith("Voice failed")) "↻" else "■", theme, cb.onVoice)
                     }
                 }
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
