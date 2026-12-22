@@ -169,7 +169,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     override fun onCreate() {
         super.onCreate()
         app.fidelkeys.CrashReport.install(this)
-        Thread { app.fidelkeys.voice.LegacyVoiceCleanup.run(applicationContext) }.start()
+        Thread { runCatching { app.fidelkeys.voice.LegacyVoiceCleanup.run(applicationContext) } }.start()
         savedStateController.performAttach()
         savedStateController.performRestore(null)
         registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
@@ -248,6 +248,12 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
                 keyboardState.layer == Layer.CLIPBOARD -> controller.onKey(KeyAction.BackToLetters)
         }
         controller.onStartInput()
+        if (pendingVoicePermission) {
+            pendingVoicePermission = false
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                Handler(Looper.getMainLooper()).post { if (isInputViewShown && voice == null) toggleVoice() }
+            }
+        }
     }
 
     /** Paint the system navigation bar in the keyboard's own background color instead of black. */
@@ -306,6 +312,9 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         controller.onSelectionChanged()
     }
 
+    private var pendingVoicePermission = false
+    private var installingVoice = false
+    private var voiceRequest = 0L
     private var voice: app.fidelkeys.voice.VoiceSession? = null
     private var voiceStatus by mutableStateOf<String?>(null)
     private var voiceComposing = false
@@ -342,6 +351,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         super.onWindowHidden()
     }
     private fun cancelVoice() {
+        voiceRequest++
         keepVoiceScreenOn(false)
         voiceMinimized = false; voice?.cancel(); voice = null; voiceStatus = null; voiceLevels = List(24) { 0f }
         if (voiceComposing) currentInputConnection?.finishComposingText()
@@ -349,19 +359,45 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     }
     private fun toggleVoice() {
         if (inPasswordField || fieldCodeLike) return
+        if (installingVoice) { cancelVoice(); return }
         if (voice != null) { voice?.stop(); voiceStatus = "Processing…"; return }
-        val model = app.fidelkeys.voice.VoicePack.current(filesDir)
-        if (model == null || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            startActivity(Intent(this, app.fidelkeys.voice.VoiceSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
+        app.fidelkeys.CrashReport.stage(this, "mic tapped, checking permission")
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingVoicePermission = true
+            runCatching { startActivity(Intent(this, app.fidelkeys.voice.VoicePermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                .onFailure { pendingVoicePermission = false; voiceStatus = "Voice failed: cannot request microphone" }
+            return
         }
-        app.fidelkeys.CrashReport.stage(this, "mic tapped")
+        val model = runCatching { app.fidelkeys.voice.VoicePack.current(filesDir) }.getOrNull()
+        if (model == null) {
+            if (app.fidelkeys.BuildConfig.FLAVOR == "offline") {
+                if (installingVoice) return
+                installingVoice = true
+                voiceStatus = "Preparing offline voice…"
+                val request = ++voiceRequest
+                Thread {
+                    val result = runCatching { assets.open("amharic-voice.zip").use { app.fidelkeys.voice.VoicePack.install(filesDir, it) } }
+                    Handler(Looper.getMainLooper()).post {
+                        installingVoice = false
+                        if (request == voiceRequest && isInputViewShown) {
+                            if (result.isSuccess) toggleVoice() else voiceStatus = "Voice failed: offline model installation"
+                        }
+                    }
+                }.start()
+            } else runCatching { startActivity(Intent(this, app.fidelkeys.voice.VoiceSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                .onFailure { voiceStatus = "Voice failed: cannot open setup" }
+            return
+        }
+        app.fidelkeys.CrashReport.stage(this, "model ready, starting voice")
         keepVoiceScreenOn(true)
         voiceSelectionStart = currentInputEditorInfo?.initialSelStart ?: -1
         voiceSelectionEnd = currentInputEditorInfo?.initialSelEnd ?: -1
         currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.let { voiceSelectionStart = it.startOffset + it.selectionStart; voiceSelectionEnd = it.startOffset + it.selectionEnd }
         voiceStatus = "Loading voice model…"
-        voice = app.fidelkeys.voice.VoiceSession(model, { step -> app.fidelkeys.CrashReport.stage(applicationContext, step) }, { value -> voiceLevels = value }) { status, text ->
-            if (inPasswordField || !isInputViewShown) { cancelVoice() }
+        val request = ++voiceRequest
+        voice = app.fidelkeys.voice.VoiceSession(model, { step -> app.fidelkeys.CrashReport.stage(applicationContext, step) }, { value -> if (request == voiceRequest) voiceLevels = value }) { status, text ->
+            if (request != voiceRequest) Unit
+            else if (inPasswordField || !isInputViewShown) { cancelVoice() }
             else when (status) {
                 "Partial" -> {
                     if (!text.isNullOrBlank() || voiceComposing) {
@@ -371,7 +407,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
                 }
                 "Segment", "Done" -> {
                     if (!text.isNullOrBlank()) {
-                        val committed = voiceInsert(app.fidelkeys.core.VoiceFormatting.format(text, final = true) + if (status == "Segment") " " else "", false)
+                        val committed = voiceInsert(app.fidelkeys.core.VoiceFormatting.format(text, final = status == "Done") + if (status == "Segment") " " else "", false)
                         if (!committed) voiceStatus = "Voice failed: text field rejected input"
                     }
                     else if (voiceComposing) currentInputConnection?.finishComposingText()

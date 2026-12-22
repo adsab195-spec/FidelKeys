@@ -24,6 +24,7 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".voice.VoicePermissionActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity android:name=".voice.VoiceSetupActivity" android:exported="false" />
 
         <receiver android:name=".voice.VoiceUpgradeReceiver" android:exported="false">

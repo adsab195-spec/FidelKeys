@@ -69,6 +69,7 @@ object CrashReport {
                     appendLine(runCatching { nativeLines(info) }.getOrDefault(""))
                 }
                 if (trace != null) appendLine(trace.substringAfter('\n'))
+                else appendLine("No Java stack trace captured; crash cause unknown.")
             }
             AlertDialog.Builder(context)
                 .setTitle("FidelKeys crash report")

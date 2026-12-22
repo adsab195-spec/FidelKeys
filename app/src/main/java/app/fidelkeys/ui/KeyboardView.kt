@@ -202,24 +202,32 @@ private fun KeyboardBody(
 ) {
     Column(modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp)) {
         if (cb.voiceAllowed() && cb.voiceStatus() != null) {
-                    val status = cb.voiceStatus().orEmpty()
-                    Row(Modifier.fillMaxWidth().height(BAR_H).padding(vertical = 2.dp).clip(RoundedCornerShape(18.dp)).background(theme.text.copy(alpha = 0.08f)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ToolbarTextButton("×", theme, cb.onVoiceCancel)
-                        Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            val failed = status.startsWith("Voice failed")
-                            Label(if (status.startsWith("Listening")) "Listening…" else status, theme.text, 12.sp, maxLines = if (failed) 2 else 1)
-                            if (!failed) androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(20.dp)) {
-                                val levels = cb.voiceLevels()
-                                val step = size.width / maxOf(1, levels.size)
-                                levels.forEachIndexed { i, v ->
-                                    val h = (0.12f + 0.88f * v) * size.height
-                                    drawLine(theme.text.copy(alpha = 0.85f), Offset((i + 0.5f)*step, (size.height-h)/2), Offset((i+0.5f)*step, (size.height+h)/2), strokeWidth = step*0.48f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                                }
-                            }
-                        }
-                        ToolbarTextButton(if (cb.voiceMinimized()) "⌃" else "⌄", theme, cb.onVoiceMinimize)
-                        ToolbarTextButton(if (status.startsWith("Voice failed")) "↻" else "■", theme, cb.onVoice)
+            val status = cb.voiceStatus().orEmpty()
+            val failed = status.startsWith("Voice failed")
+            val listening = status.startsWith("Listening")
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 3.dp, vertical = 3.dp)
+                .clip(RoundedCornerShape(14.dp)).background(theme.text.copy(alpha = 0.065f))
+                .border(1.dp, theme.text.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                VoiceControl("Cancel dictation", "cancel", theme.text, cb.onVoiceCancel)
+                Column(Modifier.weight(1f).padding(horizontal = 5.dp), horizontalAlignment = Alignment.Start) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (listening) Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFEF6464)))
+                        if (listening) Spacer(Modifier.width(5.dp))
+                        Label(if (listening) "Listening" else status, theme.text, 11.sp, maxLines = if (failed) 2 else 1, weight = FontWeight.Medium, overflow = TextOverflow.Ellipsis)
                     }
+                    if (!failed) androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+                        val levels = cb.voiceLevels()
+                        val step = size.width / maxOf(1, levels.size)
+                        levels.forEachIndexed { i, v ->
+                            val h = (0.10f + 0.90f * v.coerceIn(0f, 1f)) * size.height
+                            drawLine(theme.text.copy(alpha = if (listening) 0.9f else 0.35f), Offset((i + 0.5f)*step, (size.height-h)/2), Offset((i+0.5f)*step, (size.height+h)/2), strokeWidth = minOf(step*0.46f, 3.dp.toPx()), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        }
+                    }
+                }
+                VoiceControl(if (cb.voiceMinimized()) "Restore keyboard" else "Minimize keyboard", if (cb.voiceMinimized()) "up" else "down", theme.text, cb.onVoiceMinimize)
+                VoiceControl(if (failed) "Retry dictation" else "Stop dictation", if (failed) "retry" else "stop", Color(0xFFEF6464), cb.onVoice)
+            }
         }
         if (cb.voiceMinimized() && cb.voiceStatus() != null) return@Column
         when (state.layer) {
@@ -265,6 +273,27 @@ private fun Toolbar(theme: ResolvedTheme, full: Boolean, onQuickSettings: () -> 
 }
 
 private fun ResolvedTheme.chip() = key.copy(alpha = key.alpha * 0.55f)
+
+@Composable
+private fun VoiceControl(description: String, kind: String, color: Color, onTap: () -> Unit) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+        .clickable(onClickLabel = description, onClick = onTap), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = if (kind == "stop") 0.16f else 0.05f)), contentAlignment = Alignment.Center) {
+            if (kind == "retry") Label("↻", color, 19.sp)
+            else androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+                val w = size.width; val h = size.height
+                fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(color, Offset(w*x1,h*y1), Offset(w*x2,h*y2), 1.8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                when (kind) {
+                    "cancel" -> { line(.25f,.25f,.75f,.75f); line(.75f,.25f,.25f,.75f) }
+                    "up" -> { line(.2f,.65f,.5f,.35f); line(.5f,.35f,.8f,.65f) }
+                    "down" -> { line(.2f,.35f,.5f,.65f); line(.5f,.65f,.8f,.35f) }
+                    "stop" -> drawRoundRect(color, topLeft = Offset(w*.22f,h*.22f), size = androidx.compose.ui.geometry.Size(w*.56f,h*.56f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun RowScope.ToolbarTextButton(text: String, theme: ResolvedTheme, onTap: () -> Unit) {

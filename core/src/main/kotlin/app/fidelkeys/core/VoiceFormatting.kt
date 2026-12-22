@@ -11,12 +11,27 @@ object VoiceFormatting {
         put("አስረኛ", 10); put("መቶኛ", 100); put("ምቶኛ", 100); put("ሺኛ", 1000)
     }
     private val words = (units.withIndex().associate { it.value to it.index } + tens.withIndex().filter { it.index > 0 }.associate { it.value to it.index * 10 } + mapOf("ሦስት" to 3, "ሐያ" to 20, "ሀያ" to 20, "ሐምሳ" to 50, "አሥር" to 10))
-    private fun prefix(tokens: List<String>): Int? {
-        var total = 0; var group = 0
-        for (token in tokens) when (token) {
-            "መቶ" -> group = maxOf(1, group) * 100
-            "ሺ", "ሺህ" -> { total += maxOf(1, group) * 1000; group = 0 }
-            else -> group += words[token] ?: return null
+    private val numberWords = words + mapOf("አስራ" to 10, "አሥራ" to 10, "አስረ" to 10, "ሀምሳ" to 50, "ሰማኒያ" to 80)
+    private val scales = mapOf("መቶ" to 100L, "ምቶ" to 100L, "ሺ" to 1000L, "ሺህ" to 1000L, "ሚሊዮን" to 1000000L)
+    private fun number(tokens: List<String>): Long? {
+        var total = 0L; var group = 0L; var lastScale = Long.MAX_VALUE
+        var previous = -1; var hundred = false
+        for (word in tokens) {
+            val scale = scales[word]
+            if (scale != null) {
+                if (scale == 100L) {
+                    if (hundred || group > 9) return null
+                    group = maxOf(1L, group) * scale; hundred = true
+                } else {
+                    if (scale >= lastScale) return null
+                    total += maxOf(1L, group) * scale; group = 0; hundred = false; lastScale = scale
+                }
+                previous = -1
+            } else {
+                val n = numberWords[word] ?: return null
+                if (previous >= 0 && !(previous >= 10 && n in 1..9)) return null
+                group += n; previous = n
+            }
         }
         return total + group
     }
@@ -27,27 +42,42 @@ object VoiceFormatting {
         text = Regex("(?<![\\p{L}\\p{N}])(\\d+)\\s*(?:ተኛ|ኛ)(?![\\p{L}\\p{N}])").replace(text) { m -> m.groupValues[1].toLongOrNull()?.let(::ordinal) ?: m.value }
         val matches = token.findAll(text).toList()
         val out = StringBuilder(text)
-        for (i in matches.indices.reversed()) {
-            val m = matches[i]; val n = ordinals[m.value] ?: continue
-            var start = i
-            while (start > 0 && i - start < 5) {
-                val prev = matches[start - 1]
-                if (text.substring(prev.range.last + 1, matches[start].range.first).any { !it.isWhitespace() }) break
-                if (prev.value !in words && prev.value !in listOf("መቶ", "ሺ", "ሺህ")) break
-                start--
+        val replacements = mutableListOf<Triple<Int, Int, String>>()
+        var i = 0
+        while (i < matches.size) {
+            var bestEnd = i - 1; var best = ""
+            for (j in i until minOf(matches.size, i + 16)) {
+                if (j > i && text.substring(matches[j-1].range.last + 1, matches[j].range.first).any { !it.isWhitespace() && it != '፡' }) break
+                val parts = matches.subList(i, j + 1).map { it.value }
+                val ord = ordinals[parts.last()]
+                val value = if (ord != null) {
+                    if (parts.size == 1) ord.toLong() else {
+                        val prefix = number(parts.dropLast(1)) ?: break
+                        when {
+                            ord < 10 && prefix >= 10 && prefix % 10 == 0L -> prefix + ord
+                            ord in 10..90 && prefix >= 100 && prefix % 100 == 0L -> prefix + ord
+                            ord >= 100 && prefix > 0 && prefix < ord -> prefix * ord
+                            else -> break
+                        }
+                    }
+                } else number(parts) ?: break
+                bestEnd = j; best = if (ord != null) ordinal(value) else value.toString()
+                if (ord != null) break
             }
-            val p = prefix(matches.subList(start, i).map { it.value }) ?: 0
-            // Only combine plausible compound ordinals; avoid swallowing unrelated counts.
-            val combine = start < i && ((n < 10 && p >= 10 && p % 10 == 0) || (n in 10..90 && p >= 100 && p % 100 == 0) || (n >= 100 && p in 1..9))
-            val value = if (!combine) n else if (n >= 100) p * n else p + n
-            out.replace(matches[if (combine) start else i].range.first, m.range.last + 1, ordinal(value.toLong()))
+            if (bestEnd >= i) {
+                replacements.add(Triple(matches[i].range.first, matches[bestEnd].range.last + 1, best))
+                i = bestEnd + 1
+            } else i++
         }
+        for ((start, end, value) in replacements.asReversed()) out.replace(start, end, value)
         text = out.toString()
             .replace(Regex("(?<![0-9]),|,(?![0-9])"), "፣")
             .replace(';', '፤').replace('፧', '?').replace('？', '?')
             .replace(Regex("(?<![0-9.])\\.(?![0-9.])|(?<=[0-9])\\.(?![0-9.])"), "።")
             .replace(Regex("\\s+([፣፤።?!])"), "$1")
             .replace(Regex("([፣፤።?!])(?=[\\p{L}\\p{N}])"), "$1 ")
+        // Streaming endpoints are acoustic boundaries, not sentence boundaries.
+        if (!final) text = text.trimEnd().trimEnd('።', '.').trimEnd()
         if (final && text.isNotBlank() && text.last() !in "፣፤።?!….") {
             val last = text.substringAfterLast(' ')
             val question = last in setOf("ማን", "ምን", "የት", "መቼ", "ስንት", "ለምን", "እንዴት") || Regex("(?:^|\\s)(?:እንዴት|ለምን|ስንት|መቼ|የት|ማን)\\s+[^።?!]+$").containsMatchIn(text)

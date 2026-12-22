@@ -21,3 +21,6 @@ Release APKs now target arm64-v8a by default. Older 32-bit-only devices and x86 
 
 ## Smart Amharic formatting
 Streaming hypotheses and final text use VoiceFormatting for ordinal numbers and punctuation. Final endpoint punctuation is heuristic, not a learned punctuation model; commas and semicolons are normalized when emitted by ASR. The IME window requests keep-screen-on only during an active voice session. No additional model or permission is required. Standalone Kotlin formatting checks passed; Android build and device tests remain required.
+
+## Voice UI and offline startup
+Offline flavor installs its bundled pack automatically on first microphone use. A dedicated permission activity requests only microphone access. Returning to the keyboard after granting permission attempts to resume dictation. The voice bar uses fixed-size controls and a wider stationary waveform. Startup stages are recorded before permission/model checks; stale session callbacks are ignored. Android build and device validation remain required; the reported exit reason alone does not identify the crash cause.

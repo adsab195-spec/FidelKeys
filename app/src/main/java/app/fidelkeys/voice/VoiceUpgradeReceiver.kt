@@ -9,7 +9,7 @@ class VoiceUpgradeReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val pending = goAsync()
         Thread {
-            try { LegacyVoiceCleanup.run(context) } finally { pending.finish() }
+            try { runCatching { LegacyVoiceCleanup.run(context) } } finally { pending.finish() }
         }.start()
     }
 }
