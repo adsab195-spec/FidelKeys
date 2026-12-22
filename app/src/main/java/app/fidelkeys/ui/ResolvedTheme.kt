@@ -188,6 +188,10 @@ class ResolvedTheme(val spec: KeyboardThemeSpec) {
      * [tint] >= 0 asks for the theme's per-key palette color (letter keys only); -1 uses [fill].
      */
     fun DrawScope.drawKey(fill: Color, t: Float, tint: Int = -1, cornerScale: Float = 1f) {
+        // A key can be squeezed to almost nothing while the keyboard is resizing. The shadow and lip
+        // insets below would then produce a negative size, which crashes, so draw nothing for that frame.
+        val minSide = 7.dp.toPx() * cornerScale
+        if (size.width < minSide || size.height < minSide) return
         if (spec.shape == KeyShape.CIRCLE && size.width < size.height * 1.6f) {
             // Narrow keys become true circles: draw into a centered square (the corner() radius is then min/2).
             val side = minOf(size.width, size.height)

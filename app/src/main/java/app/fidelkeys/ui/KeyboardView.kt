@@ -200,16 +200,14 @@ private fun KeyboardBody(
     Column(modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp)) {
         when (state.layer) {
             Layer.AMHARIC, Layer.ENGLISH -> {
-                if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, cb)
-                else if (paste != null) PasteBar(paste, theme, cb)
-                else Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
+                // The voice bar takes the place of the top bar, so the keyboard keeps the same height.
                 if (cb.voiceAllowed() && cb.voiceStatus() != null) {
                     val status = cb.voiceStatus().orEmpty()
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(18.dp)).background(theme.text.copy(alpha = 0.08f)).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(BAR_H).padding(vertical = 2.dp).clip(RoundedCornerShape(18.dp)).background(theme.text.copy(alpha = 0.08f)).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         ToolbarTextButton("×", theme, cb.onVoiceCancel)
                         Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Label(status, theme.text, 12.sp)
-                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(20.dp)) {
                                 val levels = cb.voiceLevels()
                                 val step = size.width / maxOf(1, levels.size)
                                 levels.forEachIndexed { i, v ->
@@ -220,7 +218,9 @@ private fun KeyboardBody(
                         }
                         ToolbarTextButton(if (status.startsWith("Voice failed")) "↻" else "■", theme, cb.onVoice)
                     }
-                }
+                } else if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, cb)
+                else if (paste != null) PasteBar(paste, theme, cb)
+                else Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
                 if (settings.numberRow && state.layer == Layer.ENGLISH) NumberRow(state, theme, keyH, cb, settings.spaceMode)
                 val rows = if (state.layer == Layer.AMHARIC) Layouts.amharic else Layouts.english
