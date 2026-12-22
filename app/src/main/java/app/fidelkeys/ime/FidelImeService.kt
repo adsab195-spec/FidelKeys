@@ -168,6 +168,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     override fun onCreate() {
         super.onCreate()
+        app.fidelkeys.CrashReport.install(this)
         Thread { app.fidelkeys.voice.LegacyVoiceCleanup.run(applicationContext) }.start()
         savedStateController.performAttach()
         savedStateController.performRestore(null)
@@ -314,8 +315,9 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         if (model == null || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             startActivity(Intent(this, app.fidelkeys.voice.VoiceSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
         }
+        app.fidelkeys.CrashReport.stage(this, "mic tapped")
         voiceStatus = "Loading voice model…"
-        voice = app.fidelkeys.voice.VoiceSession(model, { value -> voiceLevels = voiceLevels.drop(1) + value }) { status, text ->
+        voice = app.fidelkeys.voice.VoiceSession(model, { step -> app.fidelkeys.CrashReport.stage(applicationContext, step) }, { value -> voiceLevels = voiceLevels.drop(1) + value }) { status, text ->
             if (inPasswordField || !isInputViewShown) { cancelVoice() }
             else when (status) {
                 "Partial" -> {

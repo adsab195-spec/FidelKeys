@@ -24,6 +24,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        CrashReport.install(this)
+        CrashReport.showIfNew(this)
         Thread { app.fidelkeys.voice.LegacyVoiceCleanup.run(applicationContext) }.start()
         SettingsStore.init(this)
         requested = tabFrom(intent)

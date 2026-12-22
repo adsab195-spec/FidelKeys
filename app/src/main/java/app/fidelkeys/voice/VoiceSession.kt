@@ -8,7 +8,7 @@ import android.os.Looper
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
-class VoiceSession(private val model: File, private val level: (Float) -> Unit, private val update: (String, String?) -> Unit) {
+class VoiceSession(private val model: File, private val step: (String) -> Unit, private val level: (Float) -> Unit, private val update: (String, String?) -> Unit) {
     @Volatile private var recording = true
     @Volatile private var cancelled = false
     private val main = Handler(Looper.getMainLooper())
@@ -38,10 +38,13 @@ class VoiceSession(private val model: File, private val level: (Float) -> Unit, 
         var recorder: AudioRecord? = null
         try {
             emit("Loading voice model…")
+            step("loading model")
             val rec = load(model)
+            step("model loaded, creating stream")
             val stream = rec.createStream()
             try {
                 if (!recording) { emit("Done", ""); return@execute }
+                step("opening microphone")
                 val size = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 check(size > 0)
                 val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(size * 2, 32000))
@@ -52,6 +55,7 @@ class VoiceSession(private val model: File, private val level: (Float) -> Unit, 
                 var samples = 0L
                 var segments = 0
                 r.startRecording(); check(r.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start" }; emit("Listening… tap to stop")
+                step("listening, decoding audio")
                 while (recording && !cancelled) {
                     val n = r.read(chunk, 0, chunk.size); check(n >= 0)
                     if (n == 0) continue
@@ -62,11 +66,12 @@ class VoiceSession(private val model: File, private val level: (Float) -> Unit, 
                     stream.acceptWaveform(audio, sampleRate = 16000)
                     while (!cancelled && rec.isReady(stream)) rec.decode(stream)
                     val text = rec.getResult(stream).text.replace('▁', ' ').trim()
-                    if (text != last) { last = text; emit("Partial", text) }
+                    if (text != last) { last = text; step("recognized text, sending to text field"); emit("Partial", text) }
                     if (rec.isEndpoint(stream) && text.isNotBlank()) {
                         segments++; emit("Segment", text); rec.reset(stream); last = ""
                     }
                 }
+                step("stopping")
                 if (!cancelled) {
                     stream.acceptWaveform(FloatArray(8000), sampleRate = 16000)
                     stream.inputFinished()
@@ -77,6 +82,7 @@ class VoiceSession(private val model: File, private val level: (Float) -> Unit, 
                     else emit("Done", finalText)
                 }
             } finally { stream.release() }
+            step("finished normally")
         } catch (e: Throwable) { emit("Voice failed: ${e.message ?: "model or microphone error"}", "") }
         finally { recorder?.let { runCatching { it.stop() }; it.release() } }
     } }
