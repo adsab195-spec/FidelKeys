@@ -54,7 +54,7 @@ class VoiceSession(private val model: File, private val update: (String, String?
                     if (n == 0) continue
                     stream.acceptWaveform(FloatArray(n) { chunk[it] / 32768f }, sampleRate = 16000)
                     while (!cancelled && rec.isReady(stream)) rec.decode(stream)
-                    val text = rec.getResult(stream).text.trim()
+                    val text = rec.getResult(stream).text.replace('▁', ' ').trim()
                     if (text != last) { last = text; emit("Partial", text) }
                     if (rec.isEndpoint(stream) && text.isNotBlank()) {
                         emit("Segment", text); rec.reset(stream); last = ""
@@ -64,7 +64,7 @@ class VoiceSession(private val model: File, private val update: (String, String?
                     stream.acceptWaveform(FloatArray(8000), sampleRate = 16000)
                     stream.inputFinished()
                     while (rec.isReady(stream) && !cancelled) rec.decode(stream)
-                    emit("Done", rec.getResult(stream).text.trim())
+                    emit("Done", rec.getResult(stream).text.replace('▁', ' ').trim())
                 }
             } finally { stream.release() }
         } catch (e: Throwable) { emit("Voice failed: ${e.message ?: "model or microphone error"}", "") }

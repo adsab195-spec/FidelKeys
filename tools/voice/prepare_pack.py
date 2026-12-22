@@ -10,11 +10,17 @@ for kind in ('encoder','decoder','joiner'):
     matches=list((root/'onnx').glob(f'*{kind}*int8*.onnx'))
     if len(matches)!=1: raise SystemExit(f'Cannot uniquely identify {kind}: {matches}')
     files[kind]=matches[0]
-tok=json.loads((root/'tokenizer.json').read_text()); vocab=tok.get('model',{}).get('vocab')
-if not isinstance(vocab,dict): raise SystemExit('Tokenizer requires custom conversion')
-vocab.update({t['content']:t['id'] for t in tok.get('added_tokens',[])})
-if sorted(vocab.values())!=list(range(len(vocab))): raise SystemExit('Non-contiguous token IDs')
-if any(not k or any(c.isspace() for c in k) for k in vocab): raise SystemExit('Whitespace token requires explicit tokenizer adaptation')
+tok=json.loads((root/'tokenizer.json').read_text(encoding='utf8'))
+raw=tok.get('tokens')
+if not isinstance(raw,list) or not all(isinstance(t,str) for t in raw):
+    raise SystemExit('Expected ordered character tokenizer')
+if len(raw)!=320 or raw[:4]!=['<blank>','<unk>','<pad>',' ']:
+    raise SystemExit('Unexpected tokenizer layout')
+# Use a visible word boundary marker in the whitespace-delimited symbol table.
+vocab={('▁' if t==' ' else t):i for i,t in enumerate(raw)}
+if len(vocab)!=len(raw) or any(not k or any(c.isspace() for c in k) for k in vocab):
+    raise SystemExit('Invalid or duplicate token')
+print(f'Converted {len(vocab)} tokens; space ID: {vocab["▁"]}')
 with tempfile.TemporaryDirectory() as tmp:
     tokens=pathlib.Path(tmp)/'tokens.txt'; tokens.write_text(''.join(f'{k} {v}\n' for k,v in sorted(vocab.items(),key=lambda x:x[1])),encoding='utf8')
     rec=sherpa_onnx.OnlineRecognizer.from_transducer(**{k:str(v) for k,v in files.items()},tokens=str(tokens),num_threads=2,model_type='zipformer2')
