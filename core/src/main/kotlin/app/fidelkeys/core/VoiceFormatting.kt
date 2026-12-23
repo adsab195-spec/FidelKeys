@@ -13,11 +13,32 @@ object VoiceFormatting {
     private val words = (units.withIndex().associate { it.value to it.index } + tens.withIndex().filter { it.index > 0 }.associate { it.value to it.index * 10 } + mapOf("ሦስት" to 3, "ሐያ" to 20, "ሀያ" to 20, "ሐምሳ" to 50, "አሥር" to 10))
     private val numberWords = words + mapOf("አስራ" to 10, "አሥራ" to 10, "አስረ" to 10, "ሀምሳ" to 50, "ሰማኒያ" to 80)
     private val scales = mapOf("መቶ" to 100L, "ምቶ" to 100L, "ሺ" to 1000L, "ሺህ" to 1000L, "ሚሊዮን" to 1000000L)
-    private fun number(tokens: List<String>): Long? {
+    /** Amharic writes the same sound with several letters (ሠ/ሰ, ዐ/አ, ሐ/ኀ/ሀ ...); compare numbers in one spelling. */
+    private fun normalize(word: String) = String(CharArray(word.length) { i ->
+        var c = word[i].code
+        for ((from, to) in series) if (c in from..from + 6) { c = to + (c - from); break }
+        when (c) { 0x1203 -> '\u1200'; 0x12A3 -> '\u12A0'; else -> c.toChar() }
+    })
+    private val series = listOf(0x1210 to 0x1200, 0x1280 to 0x1200, 0x1220 to 0x1230, 0x12D0 to 0x12A0, 0x1340 to 0x1338)
+
+    private val spoken = (numberWords + mapOf("ስድሳ" to 60, "አምሳ" to 50, "ሠማኒያ" to 80)).mapKeys { normalize(it.key) }
+    private val spokenScales = (scales + mapOf("ሚልዮን" to 1000000L)).mapKeys { normalize(it.key) }
+    private val spokenOrdinals = (ordinals + mapOf("ስድሳኛ" to 60, "አምሳኛ" to 50)).mapKeys { normalize(it.key) }
+    private val pieces = (spoken.keys + spokenScales.keys).sortedByDescending { it.length }
+
+    /** "አስራአምስት" -> አስራ, አምስት. Null unless the whole word is made of number words. */
+    private fun split(word: String): List<String>? {
+        if (word.isEmpty()) return emptyList()
+        for (p in pieces) if (word.startsWith(p)) split(word.substring(p.length))?.let { return listOf(p) + it }
+        return null
+    }
+
+    private fun number(words: List<String>): Long? {
+        val tokens = words.flatMap { w -> normalize(w).let { split(it) ?: return null } }
         var total = 0L; var group = 0L; var lastScale = Long.MAX_VALUE
         var previous = -1; var hundred = false
         for (word in tokens) {
-            val scale = scales[word]
+            val scale = spokenScales[word]
             if (scale != null) {
                 if (scale == 100L) {
                     if (hundred || group > 9) return null
@@ -28,7 +49,7 @@ object VoiceFormatting {
                 }
                 previous = -1
             } else {
-                val n = numberWords[word] ?: return null
+                val n = spoken[word] ?: return null
                 if (previous >= 0 && !(previous >= 10 && n in 1..9)) return null
                 group += n; previous = n
             }
@@ -49,7 +70,7 @@ object VoiceFormatting {
             for (j in i until minOf(matches.size, i + 16)) {
                 if (j > i && text.substring(matches[j-1].range.last + 1, matches[j].range.first).any { !it.isWhitespace() && it != '፡' }) break
                 val parts = matches.subList(i, j + 1).map { it.value }
-                val ord = ordinals[parts.last()]
+                val ord = spokenOrdinals[normalize(parts.last())]
                 val value = if (ord != null) {
                     if (parts.size == 1) ord.toLong() else {
                         val prefix = number(parts.dropLast(1)) ?: break
