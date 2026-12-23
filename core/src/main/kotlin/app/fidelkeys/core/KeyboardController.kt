@@ -45,6 +45,8 @@ class KeyboardController(
     private var lastSpaceAt = 0L
     private var lastShiftAt = 0L
     private var undo: Undo? = null
+    /** Text before the cursor right after an emoji pick. While it is unchanged, the bar stays as it was. */
+    private var emojiHold: String? = null
     private class Undo(val original: String, val corrected: String, val separator: String)
 
     private fun set(s: KeyboardState) {
@@ -54,6 +56,7 @@ class KeyboardController(
     // ---- public entry points ------------------------------------------------
 
     fun onKey(a: KeyAction) {
+        emojiHold = null
         when (a) {
             is KeyAction.Syllable -> typeSyllable(a.base)
             is KeyAction.Text -> typeText(a.text)
@@ -73,6 +76,7 @@ class KeyboardController(
 
     /** Paste / emoji / clipboard snippet. */
     fun commitText(text: String) {
+        emojiHold = null
         undo = null; lastSpaceAt = 0
         sink.commit(text)
         afterEdit()
@@ -83,6 +87,7 @@ class KeyboardController(
     fun setEthiopicDigits(on: Boolean) = set(state.copy(ethiopicDigits = on))
 
     fun onStartInput() {
+        emojiHold = null
         undo = null; lastSpaceAt = 0
         set(autoShift(state.copy(pendingBase = null, showLabiovelars = false, stripSticky = false)))
         refreshSuggestions()
@@ -106,6 +111,7 @@ class KeyboardController(
      */
     fun onVowelPicked(ch: Char) {
         val base = state.pendingBase ?: return
+        emojiHold = null
         if (!state.stripSticky) {
             if (ch != base) {
                 if (sink.textBefore(1) != base.toString()) { set(state.copy(pendingBase = null)); return }
@@ -125,13 +131,18 @@ class KeyboardController(
     }
 
     fun onSuggestionPicked(word: String) {
-        val (typed, prev) = splitContext(sink.textBefore(60))
+        // After an emoji pick the typed name is already gone, so later picks from the same bar only append.
+        val held = emojiHold != null && emojiHold == sink.textBefore(60)
+        emojiHold = null
+        val (typed, prev) = if (held) "" to "" else splitContext(sink.textBefore(60))
         if (typed.isNotEmpty()) sink.deleteBefore(typed.length)
         if (EmojiIndex.isEmoji(word)) {
             // The typed name is replaced by the emoji; no space, so several emoji can follow each other.
             sink.commit(word)
             undo = null; lastSpaceAt = 0
-            afterEdit()
+            // The bar stays open until another key is pressed or the cursor moves.
+            emojiHold = sink.textBefore(60)
+            set(autoShift(state.copy(pendingBase = null, showLabiovelars = false, stripSticky = false)))
             return
         }
         sink.commit(if (smartPunctuation) "$word " else word)
@@ -146,7 +157,11 @@ class KeyboardController(
     }
 
     fun refreshSuggestions() {
-        if (!suggestionsEnabled) { set(state.copy(suggestions = emptyList())); return }
+        if (!suggestionsEnabled) { emojiHold = null; set(state.copy(suggestions = emptyList())); return }
+        if (emojiHold != null) {
+            if (sink.textBefore(60) == emojiHold) return
+            emojiHold = null
+        }
         val (word, prev) = splitContext(sink.textBefore(60))
         val lang = state.language
         if (phonetic(word)) {

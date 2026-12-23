@@ -303,12 +303,17 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         if (voice != null && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
-            val ownComposition = voiceComposing && candidatesEnd >= 0 && newSelStart == candidatesEnd && newSelEnd == candidatesEnd
-            val ownCommit = newSelStart == voiceExpectedEnd && newSelEnd == voiceExpectedEnd
-            if (!ownComposition && !ownCommit) retargetVoice()
+            // These reports arrive late: one may describe an earlier partial than the newest one we wrote.
+            val collapsed = newSelStart == newSelEnd
+            val ownComposition = voiceComposing && collapsed && candidatesEnd >= 0 && newSelStart == candidatesEnd
+            val ownInsert = collapsed && newSelStart in voiceOwnEnds
+            if (ownComposition && voiceComposeStart < 0) voiceComposeStart = candidatesStart
+            if (!ownInsert) {
+                if (!ownComposition) retargetVoice()
+                voiceSelectionStart = newSelStart
+                voiceSelectionEnd = newSelEnd
+            }
         }
-        voiceSelectionStart = newSelStart
-        voiceSelectionEnd = newSelEnd
         controller.onSelectionChanged()
     }
 
@@ -323,12 +328,15 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
     private var voiceSelectionEnd = -1
     private var voiceExpectedEnd = -1
     private var voiceComposeStart = -1
+    /** Cursor positions our recent dictation writes should produce. */
+    private val voiceOwnEnds = ArrayDeque<Int>()
     private fun retargetVoice() {
         if (voice == null) return
         if (voiceComposing) currentInputConnection?.finishComposingText()
         voiceComposing = false
         voiceComposeStart = -1
         voiceExpectedEnd = -1
+        voiceOwnEnds.clear()
         voice?.retarget()
     }
     private fun voiceInsert(text: String, composing: Boolean): Boolean {
@@ -336,6 +344,7 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         val start = if (voiceComposing) voiceComposeStart else minOf(voiceSelectionStart, voiceSelectionEnd)
         voiceComposeStart = start
         voiceExpectedEnd = if (start >= 0) start + text.length else -1
+        if (voiceExpectedEnd >= 0) { voiceOwnEnds.addLast(voiceExpectedEnd); while (voiceOwnEnds.size > 32) voiceOwnEnds.removeFirst() }
         val ok = if (composing) ic.setComposingText(text, 1) else ic.commitText(text, 1)
         if (ok && voiceExpectedEnd >= 0) { voiceSelectionStart = voiceExpectedEnd; voiceSelectionEnd = voiceExpectedEnd }
         return ok
@@ -394,6 +403,8 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
         voiceSelectionEnd = currentInputEditorInfo?.initialSelEnd ?: -1
         currentInputConnection?.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.let { voiceSelectionStart = it.startOffset + it.selectionStart; voiceSelectionEnd = it.startOffset + it.selectionEnd }
         voiceStatus = "Loading voice model…"
+        voiceOwnEnds.clear()
+        voiceComposeStart = -1
         val request = ++voiceRequest
         voice = app.fidelkeys.voice.VoiceSession(model, { step -> app.fidelkeys.CrashReport.stage(applicationContext, step) }, { value -> if (request == voiceRequest) voiceLevels = value }) { status, text ->
             if (request != voiceRequest) Unit

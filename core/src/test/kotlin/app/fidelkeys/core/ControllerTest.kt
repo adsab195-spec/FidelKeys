@@ -107,6 +107,32 @@ class ControllerTest {
         assertEquals("the ", sink.text.toString())
     }
 
+    @Test fun emojiBarStaysOpenForRepeatedPicks() {
+        c.emojis = EmojiIndex(listOf("\uD83D\uDD25\tfire\tflame"))
+        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
+        type("fire")
+        val bar = c.state.suggestions
+        val fire = "\uD83D\uDD25"
+        repeat(3) {
+            c.onSuggestionPicked(fire)
+            c.onSelectionChanged()                          // host reports our own edit
+            assertEquals(bar, c.state.suggestions)
+        }
+        assertEquals("$fire$fire$fire", sink.text.toString())
+        c.onKey(KeyAction.Space)
+        assertEquals(false, fire in c.state.suggestions)
+    }
+
+    @Test fun emojiBarClosesWhenTheCursorMoves() {
+        c.emojis = EmojiIndex(listOf("\uD83D\uDD25\tfire\tflame"))
+        c.onKey(KeyAction.ToLayer(Layer.ENGLISH))
+        type("fire")
+        c.onSuggestionPicked("\uD83D\uDD25")
+        sink.text.setLength(0)                              // cursor now at another place
+        c.onSelectionChanged()
+        assertEquals(false, "\uD83D\uDD25" in c.state.suggestions)
+    }
+
     @Test fun ethiopicDigitsAndConvert() {
         c.setEthiopicDigits(true)
         c.onKey(KeyAction.Text("3"))

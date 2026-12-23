@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 class VoiceSession(private val model: File, private val step: (String) -> Unit, private val level: (List<Float>) -> Unit, private val update: (String, String?) -> Unit) {
     @Volatile private var recording = true
@@ -38,41 +40,60 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
     fun start() { executor.execute {
         if (cancelled) return@execute
         var recorder: AudioRecord? = null
+        var reader: Thread? = null
         try {
-            emit("Loading voice model…")
+            step("opening microphone")
+            val size = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            check(size > 0)
+            val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(size * 2, 32000))
+            recorder = r; check(r.state == AudioRecord.STATE_INITIALIZED)
+            r.startRecording(); check(r.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start" }
+            // The microphone has its own thread, so nothing is lost while the model loads or decodes slowly.
+            val queue = LinkedBlockingQueue<ShortArray>()
+            var readError = 0
+            reader = Thread {
+                val chunk = ShortArray(800)
+                while (recording && !cancelled) {
+                    val n = r.read(chunk, 0, chunk.size)
+                    if (n < 0) { readError = n; break }
+                    if (n == 0) continue
+                    queue.put(chunk.copyOf(n))
+                    val bars = List(24) { i ->
+                        val from = i * n / 24; val to = (i + 1) * n / 24
+                        var energy = 0f
+                        for (j in from until to) { val v = chunk[j] / 32768f; energy += v * v }
+                        (kotlin.math.sqrt(energy / maxOf(1, to - from)) * 12f).coerceIn(0f, 1f)
+                    }
+                    main.post { if (!cancelled) level(bars) }
+                }
+            }.also { it.start() }
+            emit("Listening… tap to stop")
             step("loading model")
             val rec = load(model)
             step("model loaded, creating stream")
             val stream = rec.createStream()
             try {
-                if (!recording) { emit("Done", ""); return@execute }
-                step("opening microphone")
-                val size = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-                check(size > 0)
-                val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(size * 2, 32000))
-                recorder = r; check(r.state == AudioRecord.STATE_INITIALIZED)
-                val chunk = ShortArray(800)
                 var last = ""
                 var epoch = revision
                 var peak = 0f
+                var envelope = 0f
                 var samples = 0L
                 var segments = 0
-                r.startRecording(); check(r.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start" }; emit("Listening… tap to stop")
                 step("listening, decoding audio")
-                while (recording && !cancelled) {
-                    val n = r.read(chunk, 0, chunk.size); check(n >= 0)
-                    if (n == 0) continue
-                    if (epoch != revision) { rec.reset(stream); last = ""; epoch = revision; continue }
-                    val audio = FloatArray(n) { chunk[it] / 32768f }
+                while (!cancelled) {
+                    if (epoch != revision) { rec.reset(stream); queue.clear(); last = ""; epoch = revision }
+                    val pcm = queue.poll(50, TimeUnit.MILLISECONDS)
+                    if (pcm == null) { if (reader?.isAlive == true) continue else break }
+                    val n = pcm.size
+                    val audio = FloatArray(n) { pcm[it] / 32768f }
                     val rms = kotlin.math.sqrt(audio.fold(0f) { sum, v -> sum + v*v } / n)
                     peak = maxOf(peak, rms); samples += n
-                    val bars = List(24) { i ->
-                        val from = i * n / 24; val to = (i + 1) * n / 24
-                        var energy = 0f
-                        for (j in from until to) energy += audio[j] * audio[j]
-                        (kotlin.math.sqrt(energy / maxOf(1, to - from)) * 12f).coerceIn(0f, 1f)
-                    }
-                    main.post { if (!cancelled) level(bars) }
+                    // Many phones record VOICE_RECOGNITION very quietly; the model expects a normal speaking level.
+                    var top = 0f
+                    for (v in audio) top = maxOf(top, kotlin.math.abs(v))
+                    envelope = maxOf(top, envelope * 0.98f)
+                    val gain = (0.3f / maxOf(envelope, 0.0375f)).coerceIn(1f, 8f)
+                    for (i in audio.indices) audio[i] = (audio[i] * gain).coerceIn(-1f, 1f)
                     stream.acceptWaveform(audio, sampleRate = 16000)
                     while (!cancelled && rec.isReady(stream)) rec.decode(stream)
                     val text = rec.getResult(stream).text.replace('▁', ' ').trim()
@@ -81,6 +102,7 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
                         segments++; emit("Segment", text, epoch); rec.reset(stream); last = ""
                     }
                 }
+                check(readError == 0) { "Microphone read error $readError" }
                 step("stopping")
                 if (!cancelled) {
                     stream.acceptWaveform(FloatArray(8000), sampleRate = 16000)
@@ -94,6 +116,10 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
             } finally { stream.release() }
             step("finished normally")
         } catch (e: Throwable) { emit("Voice failed: ${e.message ?: "model or microphone error"}", "") }
-        finally { recorder?.let { runCatching { it.stop() }; it.release() } }
+        finally {
+            recording = false
+            runCatching { reader?.join(1000) }
+            recorder?.let { runCatching { it.stop() }; it.release() }
+        }
     } }
 }
