@@ -37,6 +37,7 @@ class KeyboardController(
     /** Emoji by name: typing "fire" offers 🔥 in the suggestion bar. Set once the (small) emoji list is loaded; null = off. */
     @Volatile var emojis: EmojiIndex? = null
     var emojiSuggestions = true
+    var shortcutLookup: (String) -> String? = { null }
 
     var state = KeyboardState()
         private set
@@ -218,6 +219,15 @@ class KeyboardController(
     }
 
     private fun space() {
+        val word = sink.textBefore(41).takeLastWhile { !it.isWhitespace() }
+        val expansion = if (word.isNotEmpty() && word.length <= 40) shortcutLookup(word) else null
+        if (expansion != null) {
+            sink.deleteBefore(word.length)
+            sink.commit(expansion + " ")
+            undo = Undo(word, expansion, " ")
+            lastSpaceAt = 0
+            afterEdit(); return
+        }
         val now = clock()
         if (smartPunctuation && lastSpaceAt != 0L && now - lastSpaceAt < 500) {
             val before = sink.textBefore(2)

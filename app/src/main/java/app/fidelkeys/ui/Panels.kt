@@ -1,5 +1,10 @@
 package app.fidelkeys.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +28,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -76,10 +86,14 @@ internal fun EmojiPanel(
         val all = listOf("🕘" to recents.toList()) + EMOJI_TABS
         all.map { (icon, list) -> icon to list.filter { EmojiSupport.canDraw(it) }.ifEmpty { list } }
     }
+    var query by remember { mutableStateOf("") }
     val tabs = drawable
+    val aliases = mapOf("ፍቅር" to "heart", "ልብ" to "heart", "እሳት" to "fire", "ደስታ" to "happy", "ሳቅ" to "laugh", "ቡና" to "coffee", "ውሻ" to "dog", "ድመት" to "cat", "መኪና" to "car", "ኢትዮጵያ" to "ethiopia")
+    val results = remember(query, drawable) { if (query.isBlank()) emptyList() else cb.searchEmoji(aliases[query.trim()] ?: query.trim()) }
     val artIndex = tabs.size // the last tab is the emoji art tab
     val safeTab = tab.coerceIn(0, artIndex)
-    val isArt = safeTab == artIndex
+    val isArt = safeTab == artIndex && query.isBlank()
+    val visible = if (query.isNotBlank()) results else tabs.getOrNull(safeTab)?.second.orEmpty()
     val names = listOf("Recently used", "Smileys & emotion", "People & gestures", "Hearts & symbols", "Animals & nature", "Food & drink", "Activities", "Travel & places", "Objects", "Flags & Ethiopia", "Emoji art")
     Row(Modifier.fillMaxWidth().height(BAR_H).padding(horizontal = 6.dp, vertical = 3.dp)
         .background(theme.key.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
@@ -96,12 +110,13 @@ internal fun EmojiPanel(
     Column(Modifier.fillMaxWidth().height(keyH * 3 + BAR_H).padding(horizontal = 6.dp)) {
         Row(Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Label(names[safeTab], theme.text, 13.sp) }
-            if (!isArt) Label("${tabs[safeTab].second.size}", theme.hint, 11.sp)
+            if (!isArt) Label("${visible.size}", theme.hint, 11.sp)
         }
+    PanelSearch(query, { query = it }, "Search emojis", theme)
     if (isArt) {
         EmojiArtList(theme, Modifier.fillMaxWidth().weight(1f), cb)
-    } else if (tabs[safeTab].second.isEmpty()) {
-        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Label("Your recent emojis appear here", theme.hint, 13.sp) }
+    } else if (visible.isEmpty()) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Label(if (query.isNotBlank()) "No matching emojis" else "Your recent emojis appear here", theme.hint, 13.sp) }
     } else key(safeTab) { LazyVerticalGrid(
         columns = GridCells.Adaptive(43.dp),
         contentPadding = PaddingValues(4.dp),
@@ -116,7 +131,7 @@ internal fun EmojiPanel(
             }) { _, d -> dx += d }
         },
     ) {
-        items(tabs[safeTab].second) { e ->
+        items(visible) { e ->
             Box(Modifier.height(43.dp).background(theme.key.copy(alpha = 0.38f), RoundedCornerShape(12.dp)).clickable { cb.onEmoji(e) }, contentAlignment = Alignment.Center) {
                 Label(e, theme.text, 25.sp)
             }
@@ -130,20 +145,40 @@ internal fun EmojiPanel(
 internal fun ClipboardPanel(
     state: KeyboardState, theme: ResolvedTheme, keyH: Dp, clips: List<String>, cb: KeyboardCallbacks,
 ) {
+    var query by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(false) }
+    var trigger by remember { mutableStateOf("") }
+    var expansion by remember { mutableStateOf("") }
+    val visible = clips.filter { it.contains(query, ignoreCase = true) }.sortedByDescending { cb.isPinned(it) }
     Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(start = 10.dp)) { Label("Clipboard", theme.text, 15.sp) }
+        Box(Modifier.clickable { editing = !editing }.padding(8.dp)) { Label("Shortcuts", theme.accent, 13.sp) }
         Box(Modifier.clickable { cb.onClearClips() }.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Label("Clear all", theme.hint, 14.sp)
         }
     }
     Box(Modifier.fillMaxWidth().height(keyH * 3 + BAR_H)) {
-        if (clips.isEmpty()) {
+        if (editing) {
+            LazyColumn(Modifier.fillMaxSize()) {
+                item { PanelSearch(trigger, { trigger = it }, "Shortcut (e.g. addr)", theme) }
+                item { PanelSearch(expansion, { expansion = it }, "Expanded text", theme) }
+                item { Box(Modifier.clickable { cb.onShortcut(trigger.trim(), expansion); trigger = ""; expansion = "" }.padding(10.dp)) { Label("Save shortcut", theme.accent, 14.sp) } }
+                items(cb.shortcuts().entries.toList()) { entry ->
+                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f).clickable { trigger = entry.key; expansion = entry.value }) { Label(entry.key + " → " + entry.value.take(40), theme.text, 13.sp) }
+                        Box(Modifier.clickable { cb.onShortcut(entry.key, "") }.padding(8.dp)) { Label("Delete", theme.hint, 12.sp) }
+                    }
+                }
+            }
+        } else Column {
+        PanelSearch(query, { query = it }, "Search clipboard", theme)
+        if (visible.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Label("Copied text will appear here", theme.hint, 15.sp)
             }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                items(clips, key = { it }) { c ->
+                items(visible, key = { it }) { c ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 2.dp, horizontal = 2.dp)
                             .background(theme.key, RoundedCornerShape(16.dp))
@@ -157,11 +192,13 @@ internal fun ClipboardPanel(
                                 maxLines = 2,
                             )
                         }
+                        Box(Modifier.clickable { cb.onPin(c) }.padding(8.dp)) { Label(if (cb.isPinned(c)) "★" else "☆", theme.accent, 20.sp) }
                         Box(Modifier.clickable { cb.onDeleteClip(c) }.padding(12.dp)) { GlyphIcon(Glyph.CLOSE, theme.hint, size = 18.dp) }
                     }
                 }
             }
         }
+    }
     }
     PanelBottomBar(state, theme, keyH, cb, title = "") {}
 }
@@ -183,12 +220,15 @@ private fun PanelBottomBar(
 
 @Composable
 private fun PanelButton(label: String, theme: ResolvedTheme, modifier: Modifier, glyph: Glyph? = null, onTap: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 40 else 160), label = "panelKeyPress")
     Box(
         modifier.fillMaxSize().padding(2.5.dp, 3.5.dp)
-            .background(theme.keyFunction, RoundedCornerShape(14.dp))
-            .clickable { onTap() },
+            .drawBehind { with(theme) { drawKey(theme.keyFunction, press) } }
+            .clickable(interactionSource = interaction, indication = null, onClick = onTap),
         contentAlignment = Alignment.Center,
-    ) { if (glyph != null) GlyphIcon(glyph, theme.text, size = 24.dp) else Label(label, theme.text, 15.sp) }
+    ) { if (glyph != null) GlyphIcon(glyph, theme.text, size = 24.dp) else Label(label, theme.text, 16.sp) }
 }
 
 /** The "art" tab: category chips on top, then big tappable cards; a tap types the whole art (line breaks included). */
@@ -220,6 +260,24 @@ private fun EmojiArtList(theme: ResolvedTheme, modifier: Modifier, cb: KeyboardC
                     contentAlignment = Alignment.Center,
                 ) { Label(art.text, theme.text, 17.sp, maxLines = 12) }
             }
+        }
+    }
+}
+
+@Composable
+private fun PanelSearch(value: String, change: (String) -> Unit, hint: String, theme: ResolvedTheme) {
+    var open by remember { mutableStateOf(false) }
+    var am by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(3.dp).background(theme.key, RoundedCornerShape(10.dp)), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).clickable { open = !open }.padding(8.dp)) { Label(value.ifEmpty { hint }, theme.text, 13.sp) }
+            Box(Modifier.clickable { change("") }.padding(8.dp)) { Label("×", theme.hint, 16.sp) }
+        }
+        if (open) {
+            LazyRow { items((if (am) "ሀሁሂሃሄህሆለሉሊላሌልሎሐሰሸቀበተቸነኘአኡኢኣኤእኦከኸወዘዠየደጀገጠጨጸፈፐፍቅርሳቃቡናድመትኪዎያጵ" else "abcdefghijklmnopqrstuvwxyz0123456789@._-!").map { it.toString() }.distinct()) { c ->
+                Box(Modifier.clickable { change(value + c) }.padding(8.dp)) { Label(c, theme.text, 17.sp) }
+            } }
+            Row { listOf("EN/አማ", "Space", "⌫", "Done").forEach { action -> Box(Modifier.weight(1f).clickable { when(action) { "EN/አማ" -> am = !am; "Space" -> change(value + " "); "⌫" -> change(value.dropLast(1)); else -> open = false } }.padding(5.dp)) { Label(action, theme.accent, 12.sp) } } }
         }
     }
 }

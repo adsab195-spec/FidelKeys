@@ -459,6 +459,11 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
 
     private val callbacks by lazy {
         KeyboardCallbacks(
+            searchEmoji = { q -> controller.emojis?.search(q, 150, true).orEmpty() },
+            isPinned = { it in clipboard.pinned },
+            onPin = { clipboard.togglePin(it) },
+            shortcuts = { clipboard.shortcuts.toMap() },
+            onShortcut = { k, v -> clipboard.setShortcut(k, v) },
             onVoice = { toggleVoice() },
             onVoiceCancel = { cancelVoice() },
             voiceStatus = { voiceStatus },
@@ -466,7 +471,11 @@ class FidelImeService : InputMethodService(), LifecycleOwner, ViewModelStoreOwne
             voiceAllowed = { !inPasswordField && !fieldCodeLike },
             voiceMinimized = { voiceMinimized },
             onVoiceMinimize = { voiceMinimized = !voiceMinimized },
-            onKey = { retargetVoice(); controller.onKey(it) },
+            onKey = { action ->
+                retargetVoice()
+                controller.shortcutLookup = { word -> if (inPasswordField || fieldCodeLike) null else clipboard.shortcuts[word] }
+                controller.onKey(action)
+            },
             onSuggestion = { w ->
                 controller.onSuggestionPicked(w)
                 if (EmojiIndex.isEmoji(w)) recordEmoji(w) // an emoji picked from the bar joins the recent list too
