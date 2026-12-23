@@ -41,12 +41,19 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
         if (cancelled) return@execute
         var recorder: AudioRecord? = null
         var reader: Thread? = null
+        var suppressor: android.media.audiofx.NoiseSuppressor? = null
         try {
             step("opening microphone")
             val size = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             check(size > 0)
             val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(size * 2, 32000))
             recorder = r; check(r.state == AudioRecord.STATE_INITIALIZED)
+            // Hardware noise suppression is optional and varies by device.
+            suppressor = runCatching {
+                if (android.media.audiofx.NoiseSuppressor.isAvailable())
+                    android.media.audiofx.NoiseSuppressor.create(r.audioSessionId) else null
+            }.getOrNull()
+            runCatching { suppressor?.enabled = true }
             r.startRecording(); check(r.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone did not start" }
             // The microphone has its own thread, so nothing is lost while the model loads or decodes slowly.
             val queue = LinkedBlockingQueue<ShortArray>()
@@ -76,7 +83,7 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
                 var last = ""
                 var epoch = revision
                 var peak = 0f
-                var envelope = 0f
+                val enhancer = SpeechEnhancer()
                 var samples = 0L
                 var segments = 0
                 step("listening, decoding audio")
@@ -88,12 +95,7 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
                     val audio = FloatArray(n) { pcm[it] / 32768f }
                     val rms = kotlin.math.sqrt(audio.fold(0f) { sum, v -> sum + v*v } / n)
                     peak = maxOf(peak, rms); samples += n
-                    // Many phones record VOICE_RECOGNITION very quietly; the model expects a normal speaking level.
-                    var top = 0f
-                    for (v in audio) top = maxOf(top, kotlin.math.abs(v))
-                    envelope = maxOf(top, envelope * 0.98f)
-                    val gain = (0.3f / maxOf(envelope, 0.0375f)).coerceIn(1f, 8f)
-                    for (i in audio.indices) audio[i] = (audio[i] * gain).coerceIn(-1f, 1f)
+                    enhancer.process(audio)
                     stream.acceptWaveform(audio, sampleRate = 16000)
                     while (!cancelled && rec.isReady(stream)) rec.decode(stream)
                     val text = rec.getResult(stream).text.replace('▁', ' ').trim()
@@ -119,6 +121,7 @@ class VoiceSession(private val model: File, private val step: (String) -> Unit, 
         finally {
             recording = false
             runCatching { reader?.join(1000) }
+            runCatching { suppressor?.release() }
             recorder?.let { runCatching { it.stop() }; it.release() }
         }
     } }

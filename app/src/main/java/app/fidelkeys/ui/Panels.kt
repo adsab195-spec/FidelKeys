@@ -1,6 +1,10 @@
 package app.fidelkeys.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.key
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
@@ -66,31 +70,44 @@ private val EMOJI_TABS: List<Pair<String, List<String>>> = listOf(
 internal fun EmojiPanel(
     state: KeyboardState, theme: ResolvedTheme, keyH: Dp, recents: List<String>, cb: KeyboardCallbacks,
 ) {
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(if (recents.isEmpty()) 1 else 0) }
     val drawable = remember(recents.toList()) {
         // Only what this phone's font can draw (never an empty list: if the check removes everything, show it all).
-        val all = if (recents.isEmpty()) EMOJI_TABS else listOf("🕘" to recents.toList()) + EMOJI_TABS
+        val all = listOf("🕘" to recents.toList()) + EMOJI_TABS
         all.map { (icon, list) -> icon to list.filter { EmojiSupport.canDraw(it) }.ifEmpty { list } }
     }
     val tabs = drawable
     val artIndex = tabs.size // the last tab is the emoji art tab
     val safeTab = tab.coerceIn(0, artIndex)
     val isArt = safeTab == artIndex
-    Row(Modifier.fillMaxWidth().height(BAR_H)) {
+    val names = listOf("Recently used", "Smileys & emotion", "People & gestures", "Hearts & symbols", "Animals & nature", "Food & drink", "Activities", "Travel & places", "Objects", "Flags & Ethiopia", "Emoji art")
+    Row(Modifier.fillMaxWidth().height(BAR_H).padding(horizontal = 6.dp, vertical = 3.dp)
+        .background(theme.key.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
+        verticalAlignment = Alignment.CenterVertically) {
         (tabs.map { it.first } + "🎨").forEachIndexed { i, icon ->
-            Box(
-                Modifier.weight(1f).fillMaxSize()
-                    .background(if (i == safeTab) theme.keyFunction else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(50))
-                    .clickable { tab = i },
-                contentAlignment = Alignment.Center,
-            ) { Label(icon, theme.text, 18.sp) }
+            Box(Modifier.weight(1f).fillMaxSize().padding(2.dp)
+                .background(if (i == safeTab) theme.accent.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp))
+                .then(if (i == safeTab) Modifier.border(1.dp, theme.accent.copy(alpha = 0.65f), RoundedCornerShape(10.dp)) else Modifier)
+                .clickable { tab = i }, contentAlignment = Alignment.Center) {
+                Label(icon, theme.text, 17.sp)
+            }
         }
     }
+    Column(Modifier.fillMaxWidth().height(keyH * 3 + BAR_H).padding(horizontal = 6.dp)) {
+        Row(Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Label(names[safeTab], theme.text, 13.sp) }
+            if (!isArt) Label("${tabs[safeTab].second.size}", theme.hint, 11.sp)
+        }
     if (isArt) {
-        EmojiArtList(theme, Modifier.fillMaxWidth().height(keyH * 3 + BAR_H), cb)
-    } else LazyVerticalGrid(
-        columns = GridCells.Adaptive(42.dp),
-        modifier = Modifier.fillMaxWidth().height(keyH * 3 + BAR_H).pointerInput(tabs.size, safeTab) {
+        EmojiArtList(theme, Modifier.fillMaxWidth().weight(1f), cb)
+    } else if (tabs[safeTab].second.isEmpty()) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Label("Your recent emojis appear here", theme.hint, 13.sp) }
+    } else key(safeTab) { LazyVerticalGrid(
+        columns = GridCells.Adaptive(43.dp),
+        contentPadding = PaddingValues(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.fillMaxWidth().weight(1f).pointerInput(tabs.size, safeTab) {
             // Swipe left / right to change category.
             var dx = 0f
             detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
@@ -100,11 +117,12 @@ internal fun EmojiPanel(
         },
     ) {
         items(tabs[safeTab].second) { e ->
-            Box(Modifier.height(46.dp).clickable { cb.onEmoji(e) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.height(43.dp).background(theme.key.copy(alpha = 0.38f), RoundedCornerShape(12.dp)).clickable { cb.onEmoji(e) }, contentAlignment = Alignment.Center) {
                 Label(e, theme.text, 25.sp)
             }
         }
     }
+    } }
     PanelBottomBar(state, theme, keyH, cb, title = "") { cb.onKey(KeyAction.Backspace) }
 }
 
@@ -184,7 +202,7 @@ private fun EmojiArtList(theme: ResolvedTheme, modifier: Modifier, cb: KeyboardC
                 val c = EMOJI_ARTS[i]
                 Box(
                     Modifier.padding(horizontal = 3.dp, vertical = 4.dp)
-                        .background(if (i == cat) theme.keyFunction else theme.key, RoundedCornerShape(50))
+                        .background(if (i == cat) theme.accent.copy(alpha = 0.25f) else theme.key, RoundedCornerShape(50))
                         .clickable { cat = i }
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center,
@@ -195,7 +213,8 @@ private fun EmojiArtList(theme: ResolvedTheme, modifier: Modifier, cb: KeyboardC
             items(current.arts, key = { current.name + it.text }) { art ->
                 Box(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp)
-                        .background(theme.key, RoundedCornerShape(16.dp))
+                        .background(theme.key.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                        .border(1.dp, theme.hint.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
                         .clickable { cb.onText(art.text) }
                         .padding(horizontal = 10.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
