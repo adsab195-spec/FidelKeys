@@ -5,6 +5,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -95,49 +99,61 @@ internal fun EmojiPanel(
     val isArt = safeTab == artIndex && query.isBlank()
     val visible = if (query.isNotBlank()) results else tabs.getOrNull(safeTab)?.second.orEmpty()
     val names = listOf("Recently used", "Smileys & emotion", "People & gestures", "Hearts & symbols", "Animals & nature", "Food & drink", "Activities", "Travel & places", "Objects", "Flags & Ethiopia", "Emoji art")
-    Row(Modifier.fillMaxWidth().height(BAR_H).padding(horizontal = 6.dp, vertical = 3.dp)
-        .background(theme.key.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
-        verticalAlignment = Alignment.CenterVertically) {
-        (tabs.map { it.first } + "🎨").forEachIndexed { i, icon ->
-            Box(Modifier.weight(1f).fillMaxSize().padding(2.dp)
-                .background(if (i == safeTab) theme.accent.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp))
-                .then(if (i == safeTab) Modifier.border(1.dp, theme.accent.copy(alpha = 0.65f), RoundedCornerShape(10.dp)) else Modifier)
-                .clickable { tab = i }, contentAlignment = Alignment.Center) {
-                Label(icon, theme.text, 17.sp)
+    var searching by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().height(keyH * 3 + BAR_H * 2).padding(horizontal = 8.dp)) {
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).padding(start = 4.dp)) {
+                Label(if (query.isNotBlank()) "Search results" else names[safeTab], theme.text, 16.sp)
+            }
+            Box(Modifier.background(theme.key.copy(alpha = .7f), RoundedCornerShape(20.dp))
+                .clickable { searching = !searching; if (!searching) query = "" }
+                .padding(horizontal = 14.dp, vertical = 7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EmojiCategoryIcon(if (searching) 12 else 11, theme.text)
+                    Label(if (searching) "Close" else "Search", theme.text, 12.sp)
+                }
+            }
+        }
+        if (searching) PanelSearch(query, { query = it }, "Find an emoji", theme)
+        if (isArt) {
+            EmojiArtList(theme, Modifier.fillMaxWidth().weight(1f), cb)
+        } else if (visible.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Label(if (query.isNotBlank()) "No matching emojis" else "Your recent emojis appear here", theme.hint, 13.sp)
+            }
+        } else key(safeTab) {
+            LazyVerticalGrid(columns = GridCells.Adaptive(42.dp), contentPadding = PaddingValues(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f).pointerInput(safeTab, query) {
+                    var dx = 0f
+                    detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
+                        if (query.isBlank()) {
+                            if (dx < -90f) tab = (safeTab + 1).coerceAtMost(artIndex)
+                            else if (dx > 90f) tab = (safeTab - 1).coerceAtLeast(0)
+                        }
+                    }) { _, d -> dx += d }
+                }) {
+                items(visible) { emoji ->
+                    Box(Modifier.height(43.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
+                        .clickable { cb.onEmoji(emoji) }, contentAlignment = Alignment.Center) {
+                        Label(emoji, theme.text, 27.sp)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(1.dp).background(theme.hint.copy(alpha = .16f))) {}
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            names.forEachIndexed { i, name ->
+                val active = i == safeTab && query.isBlank()
+                val highlight by animateFloatAsState(if (active) .20f else 0f, tween(150), label = "category")
+                Box(Modifier.weight(1f).fillMaxSize().padding(horizontal = 1.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(theme.accent.copy(alpha = highlight))
+                    .semantics { contentDescription = name; this.selected = active }
+                    .clickable { tab = i; query = ""; searching = false }, contentAlignment = Alignment.Center) {
+                    EmojiCategoryIcon(i, if (active) theme.accent else theme.hint)
+                }
             }
         }
     }
-    Column(Modifier.fillMaxWidth().height(keyH * 3 + BAR_H).padding(horizontal = 6.dp)) {
-        Row(Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Label(names[safeTab], theme.text, 13.sp) }
-            if (!isArt) Label("${visible.size}", theme.hint, 11.sp)
-        }
-    PanelSearch(query, { query = it }, "Search emojis", theme)
-    if (isArt) {
-        EmojiArtList(theme, Modifier.fillMaxWidth().weight(1f), cb)
-    } else if (visible.isEmpty()) {
-        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Label(if (query.isNotBlank()) "No matching emojis" else "Your recent emojis appear here", theme.hint, 13.sp) }
-    } else key(safeTab) { LazyVerticalGrid(
-        columns = GridCells.Adaptive(43.dp),
-        contentPadding = PaddingValues(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = Modifier.fillMaxWidth().weight(1f).pointerInput(tabs.size, safeTab) {
-            // Swipe left / right to change category.
-            var dx = 0f
-            detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
-                if (dx < -90f) tab = (safeTab + 1).coerceAtMost(artIndex)
-                else if (dx > 90f) tab = (safeTab - 1).coerceAtLeast(0)
-            }) { _, d -> dx += d }
-        },
-    ) {
-        items(visible) { e ->
-            Box(Modifier.height(43.dp).background(theme.key.copy(alpha = 0.38f), RoundedCornerShape(12.dp)).clickable { cb.onEmoji(e) }, contentAlignment = Alignment.Center) {
-                Label(e, theme.text, 25.sp)
-            }
-        }
-    }
-    } }
     PanelBottomBar(state, theme, keyH, cb, title = "") { cb.onKey(KeyAction.Backspace) }
 }
 

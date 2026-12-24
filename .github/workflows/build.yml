@@ -76,7 +76,7 @@ jobs:
           fi
 
   android:
-    name: Android (debug + release APK)
+    name: Android (full offline release APK)
     needs: [tests, cleanup]
     if: ${{ !cancelled() && needs.tests.result == 'success' }}
     runs-on: ubuntu-latest
@@ -122,17 +122,15 @@ jobs:
           python3 -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python3 tools/voice/prepare_pack.py app/src/offline/assets/amharic-voice.zip
 
-      - name: Build both editions
+      - name: Build full offline edition
         run: |
-          gradle :app:assembleStandardDebug :app:assembleStandardRelease :app:assembleOfflineRelease --no-daemon \
+          gradle :app:assembleOfflineRelease --no-daemon \
             -PversionName=${{ steps.ver.outputs.version }} -PversionCode=${{ steps.ver.outputs.code }}
 
-      - name: Name the APKs
+      - name: Name the release APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/standard/debug/app-standard-debug.apk     "dist/FidelKeys-${{ steps.ver.outputs.version }}-debug.apk"
-          cp app/build/outputs/apk/standard/release/app-standard-release.apk "dist/FidelKeys-${{ steps.ver.outputs.version }}-standard.apk"
-          cp app/build/outputs/apk/offline/release/app-offline-release.apk "dist/FidelKeys-${{ steps.ver.outputs.version }}-full-offline.apk"
+          cp app/build/outputs/apk/offline/release/app-offline-release.apk "dist/FidelKeys-${{ steps.ver.outputs.version }}.apk"
           cp app/src/offline/assets/amharic-voice.zip dist/amharic-voice.zip
           ls -l dist
 
@@ -144,7 +142,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$RELEASE_TAG" dist/*.apk dist/amharic-voice.zip --clobber --repo "${{ github.repository }}"
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          version="${{ steps.ver.outputs.version }}"
+          gh release upload "$RELEASE_TAG" "dist/FidelKeys-$version.apk" dist/amharic-voice.zip --clobber --repo "$repo"
+          assets=$(gh release view "$RELEASE_TAG" --repo "$repo" --json assets --jq '.assets[].name')
+          for suffix in debug standard full-offline; do
+            old="FidelKeys-$version-$suffix.apk"
+            if grep -Fxq "$old" <<< "$assets"; then
+              gh release delete-asset "$RELEASE_TAG" "$old" --repo "$repo" --yes
+            fi
+          done
 
       - name: Upload temporary artifact (no release tag given)
         if: env.RELEASE_TAG == ''
