@@ -122,7 +122,7 @@ private fun ThemesScreen() {
         .filter { (it.id in s.installedThemes) == (sub == 0) }
         .filter { filter.matches(it) }
 
-    Column {
+    Column(Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = sub) {
             Tab(selected = sub == 0, onClick = { sub = 0 }, text = { Text("MY THEMES") })
             Tab(selected = sub == 1, onClick = { sub = 1 }, text = { Text("NEW THEMES") })
@@ -136,6 +136,7 @@ private fun ThemesScreen() {
             }
         }
         LazyVerticalGrid(
+            modifier = Modifier.weight(1f),
             columns = GridCells.Fixed(2),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -143,6 +144,8 @@ private fun ThemesScreen() {
         ) {
             items(list, key = { it.id }) { t -> ThemeCard(t, selected = t.id == s.themeId, installed = sub == 0) }
         }
+        val active = (ThemeCatalog.all + s.customThemes).firstOrNull { it.id == s.themeId } ?: ThemeCatalog.byId(s.themeId)
+        LiveThemePreview(active, s.englishStyle)
     }
 }
 

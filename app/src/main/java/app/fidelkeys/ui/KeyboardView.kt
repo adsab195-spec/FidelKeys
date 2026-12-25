@@ -205,7 +205,7 @@ private fun KeyboardBody(
     onQuickSettings: () -> Unit,
     onFonts: () -> Unit,
 ) {
-    var toolbarExpanded by remember { mutableStateOf(false) }
+    var toolbarExpanded by remember(state.layer, state.suggestions, settings.suggestions) { mutableStateOf(false) }
     Column(modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp)) {
         if (cb.voiceAllowed() && cb.voiceStatus() != null) {
             val status = cb.voiceStatus().orEmpty()
@@ -241,20 +241,24 @@ private fun KeyboardBody(
                 // The voice bar takes the place of the top bar, so the keyboard keeps the same height.
                 if (!(cb.voiceAllowed() && cb.voiceStatus() != null)) {
                     val hasSuggestions = state.suggestions.isNotEmpty() && settings.suggestions
-                    Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(38.dp).fillMaxHeight().clickable(
-                            onClickLabel = if (toolbarExpanded) "Show suggestions" else "Show toolbar"
-                        ) { toolbarExpanded = !toolbarExpanded }, contentAlignment = Alignment.Center) {
-                            Label(if (toolbarExpanded) "‹" else "›", theme.text, 28.sp)
-                        }
-                        Box(Modifier.weight(1f)) {
-                            when {
-                                toolbarExpanded -> Toolbar(theme, true, onQuickSettings, onFonts, cb)
-                                hasSuggestions -> SuggestionBar(state.suggestions, theme, cb)
-                                paste != null -> PasteBar(paste, theme, cb)
-                                else -> Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
+                    when {
+                        hasSuggestions && !toolbarExpanded -> {
+                            Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.width(38.dp).fillMaxHeight().clickable(
+                                    onClickLabel = "Show toolbar"
+                                ) { toolbarExpanded = true }, contentAlignment = Alignment.Center) {
+                                    Label("›", theme.text, 28.sp)
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    SuggestionBar(state.suggestions, theme, cb)
+                                }
+                                // Balance the toggle so suggestions are centered on the keyboard.
+                                Spacer(Modifier.width(38.dp))
                             }
                         }
+                        hasSuggestions && toolbarExpanded -> Toolbar(theme, true, onQuickSettings, onFonts, cb)
+                        paste != null -> PasteBar(paste, theme, cb)
+                        else -> Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
                     }
                 }
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
