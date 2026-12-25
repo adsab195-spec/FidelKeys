@@ -205,6 +205,7 @@ private fun KeyboardBody(
     onQuickSettings: () -> Unit,
     onFonts: () -> Unit,
 ) {
+    var toolbarExpanded by remember { mutableStateOf(false) }
     Column(modifier.padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp)) {
         if (cb.voiceAllowed() && cb.voiceStatus() != null) {
             val status = cb.voiceStatus().orEmpty()
@@ -238,9 +239,24 @@ private fun KeyboardBody(
         when (state.layer) {
             Layer.AMHARIC, Layer.ENGLISH -> {
                 // The voice bar takes the place of the top bar, so the keyboard keeps the same height.
-                if (cb.voiceAllowed() && cb.voiceStatus() != null) { /* voice bar above */ } else if (state.suggestions.isNotEmpty() && settings.suggestions) SuggestionBar(state.suggestions, theme, cb)
-                else if (paste != null) PasteBar(paste, theme, cb)
-                else Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
+                if (!(cb.voiceAllowed() && cb.voiceStatus() != null)) {
+                    val hasSuggestions = state.suggestions.isNotEmpty() && settings.suggestions
+                    Row(Modifier.fillMaxWidth().height(BAR_H), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(38.dp).fillMaxHeight().clickable(
+                            onClickLabel = if (toolbarExpanded) "Show suggestions" else "Show toolbar"
+                        ) { toolbarExpanded = !toolbarExpanded }, contentAlignment = Alignment.Center) {
+                            Label(if (toolbarExpanded) "‹" else "›", theme.text, 28.sp)
+                        }
+                        Box(Modifier.weight(1f)) {
+                            when {
+                                toolbarExpanded -> Toolbar(theme, true, onQuickSettings, onFonts, cb)
+                                hasSuggestions -> SuggestionBar(state.suggestions, theme, cb)
+                                paste != null -> PasteBar(paste, theme, cb)
+                                else -> Toolbar(theme, settings.toolbar, onQuickSettings, onFonts, cb)
+                            }
+                        }
+                    }
+                }
                 if (state.layer == Layer.AMHARIC) AmharicContextStrip(state, theme, cb)
                 if (settings.numberRow && state.layer == Layer.ENGLISH) NumberRow(state, theme, keyH, cb, settings.spaceMode)
                 val rows = if (state.layer == Layer.AMHARIC) Layouts.amharic else Layouts.english
@@ -274,6 +290,7 @@ private fun Toolbar(theme: ResolvedTheme, full: Boolean, onQuickSettings: () -> 
         if (!full) return@Row
         ToolbarButton(Glyph.EMOJI, theme) { cb.onKey(KeyAction.ToLayer(Layer.EMOJI)) }
         ToolbarTextButton("F", theme, onFonts) // fonts: English styles / Amharic as image
+        ToolbarButton(Glyph.THEMES, theme) { cb.onOpenApp("THEMES") }
     }
 }
 

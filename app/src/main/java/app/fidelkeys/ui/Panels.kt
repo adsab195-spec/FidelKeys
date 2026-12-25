@@ -100,7 +100,7 @@ internal fun EmojiPanel(
     val visible = if (query.isNotBlank()) results else tabs.getOrNull(safeTab)?.second.orEmpty()
     val names = listOf("Recently used", "Smileys & emotion", "People & gestures", "Hearts & symbols", "Animals & nature", "Food & drink", "Activities", "Travel & places", "Objects", "Flags & Ethiopia", "Emoji art")
     var searching by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().height(keyH * 3 + BAR_H * 2).padding(horizontal = 8.dp)) {
+    Column(Modifier.fillMaxWidth().height(keyH * 4 + BAR_H * 2).padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).padding(start = 4.dp)) {
                 Label(if (query.isNotBlank()) "Search results" else names[safeTab], theme.text, 16.sp)
@@ -113,6 +113,7 @@ internal fun EmojiPanel(
                     Label(if (searching) "Close" else "Search", theme.text, 12.sp)
                 }
             }
+            PanelButton("", theme, Modifier.weight(.30f), Glyph.BACKSPACE) { cb.onKey(KeyAction.Backspace) }
         }
         if (searching) PanelSearch(query, { query = it }, "Find an emoji", theme)
         if (isArt) {
@@ -142,6 +143,9 @@ internal fun EmojiPanel(
         }
         Row(Modifier.fillMaxWidth().height(1.dp).background(theme.hint.copy(alpha = .16f))) {}
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            PanelButton(if (state.letterLayer == Layer.AMHARIC) "ሀለ" else "ABC", theme, Modifier.weight(1.65f)) {
+                cb.onKey(KeyAction.BackToLetters)
+            }
             names.forEachIndexed { i, name ->
                 val active = i == safeTab && query.isBlank()
                 val highlight by animateFloatAsState(if (active) .20f else 0f, tween(150), label = "category")
@@ -154,7 +158,6 @@ internal fun EmojiPanel(
             }
         }
     }
-    PanelBottomBar(state, theme, keyH, cb, title = "") { cb.onKey(KeyAction.Backspace) }
 }
 
 @Composable
