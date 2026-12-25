@@ -136,6 +136,7 @@ fun KeyboardRoot(
     recents: List<String>,
     paste: PasteOffer?,
     cb: KeyboardCallbacks,
+    preview: Boolean = false,
 ) {
     val keyH = (BASE_KEY_DP * settings.keyHeightScale).dp
     val panelToken = PanelState.token
@@ -144,7 +145,7 @@ fun KeyboardRoot(
     val body: @Composable (Modifier) -> Unit = { m ->
         if (quickOpen) QuickSettingsPanel(m, settings, theme, keyH, cb) { quickOpen = false }
         else if (fontsOpen) FontPanel(m, settings, theme, keyH, cb) { fontsOpen = false }
-        else KeyboardBody(m, state, settings, theme, keyH, clips, recents, paste, cb, { quickOpen = true }) { fontsOpen = true }
+        else KeyboardBody(m, state, settings, theme, keyH, clips, recents, paste, cb, { if (!preview) quickOpen = true }) { if (!preview) fontsOpen = true }
     }
     val popups = remember { PopupController() }
     popups.previewEnabled = settings.keyPopups

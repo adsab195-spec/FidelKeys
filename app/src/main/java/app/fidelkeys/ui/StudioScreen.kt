@@ -137,7 +137,7 @@ private fun StudioEditor(initial: KeyboardThemeSpec, onCancel: () -> Unit, onSav
         ColorField(label, value, optional, preview = { c -> t.edit(c) }) { t = t.edit(it) }
     Column(Modifier.fillMaxSize()) {
         StudioPreview(t, full, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
-        TextButton({ full = !full }, Modifier.align(Alignment.CenterHorizontally)) { Text(if (full) "Show fewer keys" else "View full keyboard") }
+        TextButton({ full = !full }, Modifier.align(Alignment.CenterHorizontally)) { Text(if (full) "Compact preview" else "Enlarge preview") }
         Column(Modifier.weight(1f).padding(horizontal = 16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(t.name, { t = t.copy(name = it.take(40)) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
 
@@ -215,10 +215,26 @@ private fun StudioEditor(initial: KeyboardThemeSpec, onCancel: () -> Unit, onSav
             Section("Colors")
             colorField("Key", t.key) { copy(key = it) }
             colorField("Function key", t.keyFunction) { copy(keyFunction = it) }
+            Section("Key color pattern")
+            Text("Repeat a custom palette across letter and number keys. Function keys keep their own color.", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ t = t.copy(palette = listOf(0xFFFF8FA3, 0xFFFFB86B, 0xFFFFE066, 0xFF7BE495, 0xFF74C0FC, 0xFFB197FC), keyText = 0xFF171717) }) { Text("Rainbow") }
+                OutlinedButton({ t = t.copy(palette = emptyList(), keyText = 0) }) { Text("Solid") }
+            }
+            t.palette.forEachIndexed { i, c ->
+                colorField("Pattern color ${i + 1}", c) { copy(palette = palette.toMutableList().also { l -> l[i] = it }) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (t.palette.size < 12) OutlinedButton({ t = t.copy(palette = t.palette + t.key) }) { Text("Add color") }
+                if (t.palette.isNotEmpty()) OutlinedButton({ t = t.copy(palette = t.palette.dropLast(1)) }) { Text("Remove last") }
+            }
+            colorField("Letter text (optional)", t.keyText, true) { copy(keyText = it) }
+            colorField("Function text (optional)", t.functionText, true) { copy(functionText = it) }
+            colorField("Space text (optional)", t.spaceText, true) { copy(spaceText = it) }
             colorField("Pressed", t.keyPressed) { copy(keyPressed = it) }
             colorField("Text", t.text) { copy(text = it) }
             colorField("Hint", t.hint) { copy(hint = it) }
-            colorField("Accent (enter key)", t.accent) { copy(accent = it) }
+            colorField("Accent (highlights)", t.accent) { copy(accent = it) }
             colorField("Accent text", t.accentText) { copy(accentText = it) }
             colorField("Key top (3D / gradient, optional)", t.keyTop, optional = true) { copy(keyTop = it) }
             colorField("Key edge (3D lip, optional)", t.keyEdge, optional = true) { copy(keyEdge = it) }
@@ -369,25 +385,5 @@ private fun ColorPickerDialog(title: String, start: Long, optional: Boolean, pre
 /** Large, readable preview: a few keys at near-real size, or the whole keyboard on request. */
 @Composable
 private fun StudioPreview(spec: KeyboardThemeSpec, full: Boolean, modifier: Modifier = Modifier) {
-    val theme = remember(spec) { ResolvedTheme(spec) }
-    val rows = if (full) listOf("ሀ ለ ሐ መ ሠ ረ ሰ ሸ ቀ በ", "ተ ቸ የ ነ ኘ አ ከ ኸ ወ ዘ", "ደ ጀ ገ ጠ ጨ ጰ ጸ ፈ ፐ") else listOf("ሀ ለ ሐ መ ሠ ረ", "ሰ ሸ ቀ በ ተ ቸ")
-    val keyH = if (full) 38.dp else 52.dp
-    val sc = if (full) 0.8f else 1f
-    fun Modifier.key(fill: Color, tint: Int = -1) = this.height(keyH).drawBehind { with(theme) { drawKey(fill, 0f, tint, sc) } }
-    Box(modifier.clip(RoundedCornerShape(14.dp)).themeBackground(theme).padding(8.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            rows.forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    row.split(" ").forEachIndexed { i, g ->
-                        Box(Modifier.weight(1f).key(theme.key, i + r * 2), contentAlignment = Alignment.Center) { Label(g, theme.keyText, if (full) 14.sp else 20.sp) }
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.weight(1.3f).key(theme.keyFunction), contentAlignment = Alignment.Center) { Label("⌫", theme.functionText, 16.sp) }
-                Box(Modifier.weight(4f).key(theme.key), contentAlignment = Alignment.Center) { Label("አማ · EN", theme.spaceText, 13.sp) }
-                Box(Modifier.weight(1.3f).key(theme.accent), contentAlignment = Alignment.Center) { Label("↵", theme.accentText, 18.sp) }
-            }
-        }
-    }
+    ExactKeyboardPreview(spec, false, modifier, if (full) 0.85f else 0.48f)
 }

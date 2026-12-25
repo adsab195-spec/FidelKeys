@@ -27,6 +27,11 @@ object ThemeCodec {
         put("bgImage", t.bgImage); put("bgBlur", t.bgBlur.toDouble()); put("bgOpacity", t.bgOpacity.toDouble())
         put("bgZoom", t.bgZoom.toDouble()); put("bgPanX", t.bgPanX.toDouble()); put("bgPanY", t.bgPanY.toDouble())
         put("bgTexture", t.bgTexture); put("bgTextureAlpha", t.bgTextureAlpha.toDouble())
+        put("keyText", hex(t.keyText))
+        put("keyHint", hex(t.keyHint))
+        put("functionText", hex(t.functionText))
+        put("spaceText", hex(t.spaceText))
+        put("spaceAccent", hex(t.spaceAccent))
         put("palette", JSONArray(t.palette.map { hex(it) }))
     }
 
@@ -46,6 +51,11 @@ object ThemeCodec {
             keyTop = if (o.has("keyTop")) col(o.optString("keyTop"), 0) else 0,
             keyEdge = if (o.has("keyEdge")) col(o.optString("keyEdge"), 0) else 0,
             border = if (o.has("border")) col(o.optString("border"), 0) else 0,
+            keyText = col(o.optString("keyText"), 0),
+            keyHint = col(o.optString("keyHint"), 0),
+            functionText = col(o.optString("functionText"), 0),
+            spaceText = col(o.optString("spaceText"), 0),
+            spaceAccent = col(o.optString("spaceAccent"), 0),
             palette = pal, texture = o.enum("texture", KeyTexture.NONE),
             shadow = o.optBoolean("shadow"), glass = o.optBoolean("glass"),
             radius = o.optDouble("radius", 0.0).toFloat().coerceIn(0f, 30f),
